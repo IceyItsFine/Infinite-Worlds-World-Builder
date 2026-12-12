@@ -1,12 +1,41 @@
 # Infinite Worlds World Builder (`IWWB v4`) — Starter Kit
 
-Build, validate, and iterate on deep **Infinite Worlds (`schemaVersion: 2.6`)** worlds in minutes instead of 60+ turns—directly inside your AI coding/workspace tool (**Antigravity**, **Codex**, **Claude Code**, **Cursor**, or **VS Code + Cline / Roo Code** with **Venice AI** or any OpenAI-compatible API).
+**Turn a world idea (or an existing Infinite Worlds draft) into a playable, bug-checked, credit-budgeted Infinite Worlds (`schemaVersion: 2.6`) world in minutes—directly inside your AI workspace tool** (**Antigravity**, **Codex**, **Claude Code**, **Cursor**, or **VS Code + Cline / Roo Code** with **Venice AI** or any OpenAI-compatible API).
 
 > **Download Without Using Git:** Grab **`IWWB-v4-Starter-Kit.zip`** (and/or standalone **`iw-turn-exporter-v1.2.1.zip`**) from the **[Releases](../../releases)** page — SHA-256 checksums are published with every release.
 >
 > **Inspect Every Line Before Downloading:** All scripts (`tools/*.py`, `tools/*.ps1`) and the unpacked browser extension source ([`tools/iw-turn-exporter/`](tools/iw-turn-exporter/)) are plain, unminified, zero-telemetry source files browsable right here on GitHub. See [`tools/iw-turn-exporter/README.md`](tools/iw-turn-exporter/README.md) for the extension's Security & Privacy Summary.
 >
 > **Using Venice AI (including mature/NSFW worlds or BYO-API)?** See **`tools/VENICE_SETUP.md`** (plus the 1-click Windows installer **`tools/install_cline_vscode.ps1`**) for a 5-minute VS Code + Cline setup guide.
+
+---
+
+## What Does IWWB Actually Do?
+
+Building a deep Infinite Worlds scenario by hand usually means juggling dozens of editor fields, debugging Tracked Items/Triggers/Keyword Instruction Blocks by trial and error, and finding out too late that your world burns way too many credits per turn. Generic AI chatbots can brainstorm, but they don't know Infinite Worlds' real engine rules and often produce broken syntax or bloated prompts.
+
+**IWWB v4** gives your AI assistant the exact Infinite Worlds `2.6` rules, a library of modular gameplay/storytelling building blocks, and local verification scripts so it can act as your dedicated IW co-builder:
+
+- **Pitch a new world from scratch:** Say *"I want an Avatar-style elemental magic rebellion"*, *"a superpower academy with hero rankings"*, *"a gritty sci-fi salvage survival sandbox"*, or *"a slow-burn royal intrigue mystery."* The assistant guides you through your premise, recommends matching systems, estimates roughly how many credits per turn it will cost to play, writes all the world files, checks them for bugs, and builds a ready-to-import `.json` (or copy-paste editor guide).
+- **Or audit & upgrade an existing world:** Drop any already-built Infinite Worlds `.json` into `world/builds/`. The assistant inspects it, estimates its turn cost, flags bugs or prompt bloat, and patches it cleanly without overwriting your voice.
+- **Playtest & patch in 1 click:** Use the included Chrome/Edge/Brave extension (`iw-turn-exporter`) to export live turns (`+Cost` and optional `+LTM`) directly into `playtests/`, let your AI diagnose issues and patch your world, and even selectively clean up outdated Long-Term Memory entries on an ongoing save without restarting.
+
+---
+
+## Built-In Systems & Examples (`iwwb/presets/`)
+
+You don't have to design every RPG or storytelling mechanic from scratch. IWWB ships with **26 modular presets** plus a **drop-in custom module system**—your assistant automatically loads only what fits your world:
+
+- **5 Base Engine Core Foundations (automatic under-the-hood fixes):**
+  - Prevents 6-turn Short-Term Memory amnesia, protects Tracked Items from hitting IW's 10,000-character limit and rolling back, stops NPCs from knowing secrets they never witnessed, fixes blank character-creation screens and `[TEMPLATE]` placeholder leaks, and keeps the world moving off-screen.
+- **15 Opt-In Mechanics & Storytelling Modules (mix and match):**
+  - *Combat & Progression:* **Tactical combat** (fast narrative-merit fights or multi-lane RPG math), **branching class & ability evolution trees** (LitRPG jobs, magic paths, superpower tiers, mech frames), **inventory / skills / factions / reputation / world clocks**, and **procedural encounters & loot tables**.
+  - *Survival, World & Economy:* **Dynamic weather & seasons**, **persistent wounds, hunger, fatigue & sanity/stress**, **currency, wages, debt & trade**, and **base-building, ship upgrades & crafting**.
+  - *Story, Cast & Visuals:* **Plot/quest state machine** (tracks story milestones and reveals at 0 token cost), **tiered NPC rosters** (handles large casts without memory overflow), **earned relationships & slow-burn romance** (no instant sycophantic NPCs), **dialogue/naming craft & dynamic tone shifting** (e.g., slice-of-life shifting smoothly into horror or action), **custom illustration direction** (cinematic scenes instead of stiff portraits), **genre-tuned Long-Term Memory profiles**, and **on-demand lore/subsystem expansion** (keeps big setting systems—like an *Avatar-style elemental magic system*, *superpower hierarchy*, or *deep faction politics*—out of context until mentioned so turn costs stay low).
+- **6 Full Genre Playbooks (turnkey starting blueprints):**
+  - **Progression RPG & Dungeon-Delving** · **Political Intrigue & Faction Warfare** · **Survival & Frontier Exploration** · **Character Drama, Romance & Slice-of-Life** · **Mystery, Noir & Investigation** · **Lightweight Narrative Sandbox**
+- **Custom & Community Modules (`iwwb/presets/custom/`):**
+  - Want a bespoke **superpower system**, **Avatar-style elemental magic rules**, **cultivation realms**, or a community template from the IW Wiki? Drop it in (or build it with your AI), choose **Adapt & Harmonize** or **Keep As-Is**, keep creator attribution automatically, and export it as a shareable contribution file in one command.
 
 ---
 
