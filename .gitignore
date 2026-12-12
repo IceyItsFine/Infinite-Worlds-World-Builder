@@ -1,0 +1,22 @@
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Keep personal world builds, art, and playtest logs out of accidental git commits if forked
+world/builds/*.json
+world/builds/*_GUI_Guide.md
+world/src/
+world/art/*.png
+world/art/*.jpg
+world/art/*.jpeg
+world/art/*.webp
+playtests/Turn *.txt
+playtests/*.json
+playtests/feedback.md

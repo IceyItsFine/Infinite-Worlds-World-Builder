@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "Infinite Worlds Turn Exporter",
+  "version": "1.2.1",
+  "description": "1-click exporter & selective Long Term Memory patcher for Infinite Worlds turns (Narrative, Secret Info, Evaluation, Thinking, Triggers, PawScript, Tracked Items, Active Instructions, Cost Breakdown & full LTM export/patch).",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://infiniteworlds.app/*",
+        "https://*.infiniteworlds.app/*",
+        "https://*.infinite-worlds.enterprise.anvil.app/*",
+        "https://infinite-worlds.enterprise.anvil.app/*"
+      ],
+      "js": ["page-bridge.js"],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://infiniteworlds.app/*",
+        "https://*.infiniteworlds.app/*",
+        "https://*.infinite-worlds.enterprise.anvil.app/*",
+        "https://infinite-worlds.enterprise.anvil.app/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
