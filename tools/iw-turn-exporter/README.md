@@ -1,4 +1,4 @@
-# Infinite Worlds Turn Exporter (`v1.2.1`)
+# Infinite Worlds Turn Exporter (`v1.2.2`)
 
 A lightweight, 1-click browser extension for **Infinite Worlds** that exports the current turn into a clean `.txt` file **and** selectively patches Long Term Memory (LTM) fields from tiny JSON patch files without touching any other fields—great for sharing playtest logs, cleaning legacy LTM nuggets across world updates, or backing up campaigns.
 
@@ -33,6 +33,19 @@ Every file in this extension (`manifest.json`, `content.js`, `page-bridge.js`) i
 5. **Refresh** any already-open Infinite Worlds tab. You will see a compact floating bar in the bottom-right corner:
    `⋮⋮` · `📁 Folder` · `⬇ Export Turn` · `⬆ Patch LTM` · `☑ +Cost` · `☐ +LTM` · `—`
    - **Move it anywhere:** Drag the **`⋮⋮`** grip handle (or any empty edge of the bar) to move it out of the way of toasts/error popups. Your chosen position is remembered automatically across reloads; **double-click `⋮⋮`** to snap back to bottom-right, or click **`—`** to minimize it into a tiny pill.
+
+---
+
+## Recommended Infinite Worlds Setup (World Debug Tools)
+
+By default, Infinite Worlds hides most internal debug panels during normal play. **The exporter will still work without them** (capturing Player Action, Narrative Output, Secret Info, standard Tracked Items, and `+Cost` cleanly), **but** to capture full playtest diagnostics—and to use `+LTM` or `⬆ Patch LTM`—enable all 6 options in Infinite Worlds' **World debug tools** menu (the *"Here be dragons"* dialog in your world/game settings):
+
+- [x] **Instructions sent to the AI** *(captures Active Instructions & triggered KIBs)*
+- [x] **Trigger status** *(captures Triggers execution logs)*
+- [x] **AI thinking and evaluation** *(captures Evaluation & Model Thinking)*
+- [x] **Long term memory (games started on the new memory system)** *(required for `+LTM` exports and **`⬆ Patch LTM`**)*
+- [x] **Include "Extra-hidden" tracked items in "Hidden tracked items" view** *(required to capture `ai_only` / extra-hidden YAML trackers)*
+- [x] **PawScript (scripts, conditions and the Sandbox)** *(captures PawScript logs & errors)*
 
 ---
 
@@ -118,4 +131,5 @@ Each entry in `"edits"` targets one path (case- and underscore-insensitive—e.g
 - **Bar doesn't appear:** Make sure you refreshed the Infinite Worlds tab after clicking *Load unpacked*, and verify the extension is enabled on `chrome://extensions`.
 - **Remembered folder asks for permission once after reloading:** Browser security requires a 1-click `"Allow"` confirmation per tab session before writing to a remembered folder; the extension remembers the exact folder via IndexedDB so you never have to browse for it again (amber border = needs 1-click confirm on next export; green border = active).
 - **Export says "Open a game turn first!":** Navigate into an active game turn (not the home page or world editor) before clicking `⬇ Export Turn`.
+- **Missing debug sections, Extra-hidden YAML trackers, or LTM:** Open Infinite Worlds → **World debug tools** (*"Here be dragons"*) and verify all 6 checkboxes are checked (especially **Long term memory** for `+LTM` / `⬆ Patch LTM`, and **Include "Extra-hidden" tracked items** for `ai_only` YAML trackers).
 - **Cost Breakdown didn't capture:** Make sure you're viewing the most recent turns (Credit Activity only loads recent transactions) and avoid clicking while the modal is reading.

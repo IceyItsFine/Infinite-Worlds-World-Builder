@@ -2,7 +2,7 @@
 
 **Turn a world idea (or an existing Infinite Worlds draft) into a playable, bug-checked, credit-budgeted Infinite Worlds (`schemaVersion: 2.6`) world in minutes—directly inside your AI workspace tool** (**Antigravity**, **Codex**, **Claude Code**, **Cursor**, or **VS Code + Cline / Roo Code** with **Venice AI** or any OpenAI-compatible API).
 
-> **Download Without Using Git:** Grab **`IWWB-v4-Starter-Kit.zip`** (and/or standalone **`iw-turn-exporter-v1.2.1.zip`**) from the **[Releases](../../releases)** page — SHA-256 checksums are published with every release.
+> **Download Without Using Git:** Grab **`IWWB-v4-Starter-Kit.zip`** (and/or standalone **`iw-turn-exporter-v1.2.2.zip`**) from the **[Releases](../../releases)** page — SHA-256 checksums are published with every release.
 >
 > **Inspect Every Line Before Downloading:** All scripts (`tools/*.py`, `tools/*.ps1`) and the unpacked browser extension source ([`tools/iw-turn-exporter/`](tools/iw-turn-exporter/)) are plain, unminified, zero-telemetry source files browsable right here on GitHub. See [`tools/iw-turn-exporter/README.md`](tools/iw-turn-exporter/README.md) for the extension's Security & Privacy Summary.
 >
@@ -51,7 +51,8 @@ You don't have to design every RPG or storytelling mechanic from scratch. IWWB s
      - Your **Output Mode** (**JSON-First** recommended, **GUI Copy-Paste**, or **Both**).
    - **Upgrading / Iterating on an Already-Built World:** Drop your existing Infinite Worlds `.json` into `world/builds/` (and any playtest logs or player feedback into `playtests/`) and tell your assistant *"Audit/upgrade my existing world!"* It will auto-inspect the JSON, estimate its play cost, flag bugs/opportunities, and patch cleanly without rewriting your voice.
 4. **Playtest, Iterate & Migrate Ongoing Saves in 1 Click (Included Browser Extension!):**
-   - Unzip **`tools/iw-turn-exporter-v1.2.1.zip`** and load it as an unpacked Chrome/Edge/Brave extension (60-second setup—see its `README.md`).
+   - Unzip **`tools/iw-turn-exporter-v1.2.2.zip`** and load it as an unpacked Chrome/Edge/Brave extension (60-second setup—see its `README.md`).
+   - **Recommended in Infinite Worlds:** Open **World debug tools** (*"Here be dragons"*) and check all 6 options—especially **`Long term memory`** (required for `+LTM` exports and **`⬆ Patch LTM`**) and **`Include "Extra-hidden" tracked items`** (required to capture `ai_only` YAML trackers). Without them, the exporter still works cleanly for narrative/cost/standard trackers, but skips unchecked debug panels.
    - In Infinite Worlds, click **`📁 Folder`** on the floating bar and pick this project's **`playtests/`** folder.
    - Click **`⬇ Export Turn`** (`☑ +Cost` on by default; check `☑ +LTM` anytime you want a full Long-Term Memory audit). Every exported `Turn <N>.txt` lands directly in `playtests/`—just tell your assistant *"Check Turn 4 and Turn 7 in playtests/"* and it will diagnose root causes and patch straight to `_v2.json`!
    - **Continuing a single live playthrough across world updates?** Export with **`☑ +LTM`**, drop it into your IWWB session, and ask your assistant to generate an **LTM Patch JSON** (`playtests/ltm_patch_v<N>.json`). Click **`⬆ Patch LTM`** on the floating bar to preview diffs, auto-save a backup, and selectively clean legacy LTM artifacts from earlier versions of your world without touching valid memories or restarting your save!
@@ -66,7 +67,7 @@ You don't have to design every RPG or storytelling mechanic from scratch. IWWB s
 - `iwwb/workflow/` — 6 lean playbooks (`00-import-existing-world`, `01-premise-and-blueprint` → `04-playtest-and-iterate`, plus on-demand `05-custom-modules-and-contributions`).
 - `iwwb/platform/` — Verified Infinite Worlds `schemaVersion: 2.6` specs (runtime pipeline & V12 LTM, KIBs, YAML + PawScript `v1.5`, triggers, editor UX, JSON schema, and `cost-estimation-model.md`).
 - `iwwb/presets/` — **26 modular, tagged turnkey presets** (`5` Engine Core, `15` Opt-In Modules, `6` Comprehensive Genre Playbooks) indexed in **`manifest.json`**, plus a drop-in **`custom/`** folder for your own or community-shared modules (see `05-custom-modules-and-contributions.md` and `CONTRIBUTING.md`).
-- `tools/` — Installed-module discovery menu (`list_modules.py`/`.ps1`), shareable contribution exporter (`export_module_contribution.py`/`.ps1`), modular JSON compiler (`build_iw_json.py`/`.ps1`), lossless JSON unpacker (`unpack_iw_json.py`/`.ps1`), validator + cost estimator (`validate_iw_json.py`/`.ps1`), existing-world inspector (`inspect_world.py`/`.ps1`), deterministic GUI guide exporter (`export_gui_guide.py`/`.ps1`), 1-click **`iw-turn-exporter-v1.2.1.zip`** browser extension (Turn Exporter + **`⬆ Patch LTM`** live-save migrator), and Venice AI / BYO-API setup helpers (`VENICE_SETUP.md`, `install_cline_vscode.ps1`).
+- `tools/` — Installed-module discovery menu (`list_modules.py`/`.ps1`), shareable contribution exporter (`export_module_contribution.py`/`.ps1`), modular JSON compiler (`build_iw_json.py`/`.ps1`), lossless JSON unpacker (`unpack_iw_json.py`/`.ps1`), validator + cost estimator (`validate_iw_json.py`/`.ps1`), existing-world inspector (`inspect_world.py`/`.ps1`), deterministic GUI guide exporter (`export_gui_guide.py`/`.ps1`), 1-click **`iw-turn-exporter-v1.2.2.zip`** browser extension (Turn Exporter + **`⬆ Patch LTM`** live-save migrator), and Venice AI / BYO-API setup helpers (`VENICE_SETUP.md`, `install_cline_vscode.ps1`).
 
 ---
 

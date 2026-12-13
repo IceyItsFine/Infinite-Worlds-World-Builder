@@ -1004,33 +1004,58 @@
         return out;
       }
 
-      // Wait for debug buttons inside modal to finish rendering
+      // Wait for debug buttons (or settings picker / empty notice) inside modal to finish rendering
       await waitFor(
         () =>
           findButtonByText(modal, 'Active instructions', { exact: true }) ||
           findButtonByText(modal, 'Triggers', { exact: true }) ||
           findButtonByText(modal, 'Evaluation', { exact: true }) ||
           findButtonByText(modal, 'Model thinking', { exact: true }) ||
-          (modal.textContent || '').includes('No world debug data available'),
+          findButtonByText(modal, 'PawScript', { exact: true }) ||
+          findButtonByText(modal, 'Long term memory', { exact: false }) ||
+          (modal.textContent || '').includes('No world debug data available') ||
+          (modal.textContent || '').includes('Select the extra information to make visible') ||
+          (modal.textContent || '').includes('Here be dragons'),
         8000,
         150
       );
       await sleep(300);
 
-      setStatus('Reading Debug Sections…');
-      out.activeInstructions = await expandAndReadDebugSection(modal, 'Active instructions', { collectChildButtonsOnly: true });
-      out.evaluation = await expandAndReadDebugSection(modal, 'Evaluation');
-      out.thinking = await expandAndReadDebugSection(modal, 'Model thinking');
-      out.triggers = await expandAndReadDebugSection(modal, 'Triggers');
-      out.pawscript = await expandAndReadDebugSection(modal, 'PawScript');
-      out.ltm = await expandAndReadDebugSection(modal, 'Long term memory', {
-        expandLtm: includeFullLtm,
-        setStatus,
-        diag
-      });
+      const modalTxt = modal.textContent || '';
+      const isDebugSettingsPicker =
+        modalTxt.includes('Select the extra information to make visible') ||
+        modalTxt.includes('Here be dragons');
 
-      if (!out.evaluation && !out.thinking && !out.triggers && !out.activeInstructions) {
-        diag.push('Debug modal opened but sections read empty');
+      if (isDebugSettingsPicker) {
+        diag.push('World debug tools options are disabled in Infinite Worlds — open World debug tools and enable all 6 options for full turn exports');
+      } else {
+        setStatus('Reading Debug Sections…');
+        out.activeInstructions = await expandAndReadDebugSection(modal, 'Active instructions', { collectChildButtonsOnly: true });
+        out.evaluation = await expandAndReadDebugSection(modal, 'Evaluation');
+        out.thinking = await expandAndReadDebugSection(modal, 'Model thinking');
+        out.triggers = await expandAndReadDebugSection(modal, 'Triggers');
+        out.pawscript = await expandAndReadDebugSection(modal, 'PawScript');
+        const hasLtmBtn = Boolean(findButtonByText(modal, 'Long term memory', { exact: false }));
+        out.ltm = await expandAndReadDebugSection(modal, 'Long term memory', {
+          expandLtm: includeFullLtm,
+          setStatus,
+          diag
+        });
+
+        if (includeFullLtm && !hasLtmBtn) {
+          diag.push('Long term memory section not visible — enable "Long term memory" in Infinite Worlds World debug tools');
+        }
+        if (
+          !out.evaluation &&
+          !out.thinking &&
+          !out.triggers &&
+          !out.activeInstructions &&
+          !out.pawscript &&
+          !out.ltm &&
+          !modalTxt.includes('No world debug data available')
+        ) {
+          diag.push('Debug modal opened but no enabled debug sections were found (check World debug tools settings in Infinite Worlds)');
+        }
       }
 
       await closeModal(modal);
@@ -1516,7 +1541,16 @@
         );
         if (!modal) throw new Error('World Debug Tools modal did not open.');
         await waitFor(
-          () => findButtonByText(modal, 'Long term memory', { exact: false }),
+          () =>
+            findButtonByText(modal, 'Long term memory', { exact: false }) ||
+            findButtonByText(modal, 'Active instructions', { exact: true }) ||
+            findButtonByText(modal, 'Triggers', { exact: true }) ||
+            findButtonByText(modal, 'Evaluation', { exact: true }) ||
+            findButtonByText(modal, 'Model thinking', { exact: true }) ||
+            findButtonByText(modal, 'PawScript', { exact: true }) ||
+            (modal.textContent || '').includes('No world debug data available') ||
+            (modal.textContent || '').includes('Select the extra information to make visible') ||
+            (modal.textContent || '').includes('Here be dragons'),
           8000,
           150
         );
@@ -1527,6 +1561,13 @@
 
       // Expand "Long term memory" section if collapsed
       const ltmBtn = findButtonByText(modal, 'Long term memory', { exact: false });
+      const hasTreeAlready = Boolean(modal.querySelector('[anvil-role="tree-row"]'));
+      if (!ltmBtn && !hasTreeAlready) {
+        await closeModal(modal);
+        throw new Error(
+          'Long Term Memory is not enabled in Infinite Worlds. Open Infinite Worlds → World debug tools and check "Long term memory", then try again.'
+        );
+      }
       if (ltmBtn) {
         const icon = ltmBtn.querySelector('i.fa');
         const panelGuess = findDebugSectionPanel(modal, ltmBtn);
