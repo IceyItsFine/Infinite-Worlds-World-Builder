@@ -16,7 +16,7 @@ Include all 5 by default (trim only for ultra-lightweight builds):
 | `core-yaml-sync-watchdogs` | `engine-core/yaml-sync-and-watchdogs.md` | `universal` | `0`-token | `10,000`-char rollbacks, frozen Turn-0 `<<...>>` views, list crashes, `True/False/Null` write-drops | World uses zero YAML Tracked Items |
 | `core-turn0-character-ux` | `engine-core/turn0-and-character-ux.md` | `universal` | `0`-token | Blank `Customize character` UX, raw `[TEMPLATE]` leaks, generic `First Action`, mid-game intake clutter | Single fixed protagonist with no custom fields |
 | `core-living-world-pacing` | `engine-core/living-world-and-pacing.md` | `universal` | Low | Dead/frozen sandboxes, softball enemies, omniscient NPC leaks, aimless scene stalling | Never skip entirely (condense in lightweight worlds) |
-| `core-three-band-memory` | `engine-core/three-band-memory-ledger.md` | `universal` | Low | `6–8` turn `STM` wipe amnesia, bloated notes, raw `"Day 147"` counters in dialogue | Timeless single-scene micro-world |
+| `core-three-band-memory` | `engine-core/three-band-memory-ledger.md` | `universal` | Low | `STM`→`LTM` compression amnesia, bloated notes, raw `"Day 147"` counters in dialogue | Timeless single-scene micro-world |
 
 ---
 

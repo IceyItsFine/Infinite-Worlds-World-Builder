@@ -230,7 +230,8 @@
   }
 
   function extractHeaderAndTurn() {
-    const h3 = document.querySelector('[anvil-role="header3"] .label-text');
+    const h3 = Array.from(document.querySelectorAll('[anvil-role="header3"] .label-text'))
+      .find(el => !el.closest('.modal-content') && isVisible(el) && /\bturn\s+\d+\b/i.test(el.textContent));
     const title = h3 ? h3.textContent.trim() : '';
     let turnNum = null;
     let charName = '';
@@ -251,7 +252,7 @@
     let narrativeEl = null;
     let bestLen = 0;
     for (const rt of richTexts) {
-      if (rt.closest('.modal-content')) continue;
+      if (rt.closest('.modal-content, [anvil-role="iw-tracked-items-box"], [anvil-role="iw-section-box"]')) continue;
       const len = (rt.textContent || '').trim().length;
       if (len > bestLen) {
         bestLen = len;
@@ -296,69 +297,63 @@
     const prevDetails = details.map((d) => d.open);
     details.forEach((d) => { d.open = true; });
 
-    // Expand every collapsed tracked-item row using IW's exact chevron tooltip: "Show this item's value"
-    const clickedChevrons = [];
-    const chevrons = Array.from(box.querySelectorAll('[title="Show this item\'s value"]'));
-    for (const el of chevrons) {
-      if (!isVisible(el)) continue;
-      const clickTarget = el.matches('button, a') ? el : (el.querySelector('button, a') || el);
-      clickTarget.click();
-      clickedChevrons.push(clickTarget);
-    }
-    if (clickedChevrons.length > 0) {
-      // Wait for Anvil to finish swapping collapsed previews to full <pre>/<br> bodies
-      await waitFor(
-        () => box.querySelectorAll('[title="Show this item\'s value"]').length === 0,
-        3000,
-        100
-      );
-      await sleep(250);
-    }
-
-    // Clone and strip <s> (deleted diff runs when "Show changes" is enabled)
-    const clone = box.cloneNode(true);
-    clone.querySelectorAll('s').forEach((s) => s.remove());
-    // Convert <br> into explicit newlines so multi-line text items preserve every line break
-    clone.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-    // Remove chevron toggle buttons so ▸/▾ noise doesn't leak into text
-    clone.querySelectorAll('[title="Hide this item\'s value"], [title="Show this item\'s value"]').forEach((c) => c.remove());
-
-    clone.style.position = 'fixed';
-    clone.style.left = '-99999px';
-    clone.style.top = '0';
-    clone.style.width = '1200px';
-    let text = '';
-    document.body.appendChild(clone);
+    // Track both open and closed rows by position. Anvil can replace the button node.
+    const toggles = () => Array.from(box.querySelectorAll(`[title="Show this item's value"], [title="Hide this item's value"]`));
+    const prior = toggles();
+    const opened = new Set();
     try {
-      text = (clone.innerText || clone.textContent || '')
-        .replace(/[▾▸]/g, '')
-        .replace(/\n{3,}/g, '\n\n')
-        .trim();
-    } finally {
-      clone.remove();
-    }
-
-    // Collapse all expanded tracked-item rows cleanly (re-query fresh DOM nodes because Anvil
-    // swaps each "Show this item's value" button for a new "Hide this item's value" node)
-    for (let pass = 0; pass < 3; pass++) {
-      const hideBtns = Array.from(box.querySelectorAll('[title="Hide this item\'s value"]'))
-        .filter((el) => isVisible(el));
-      if (hideBtns.length === 0) break;
-      for (const el of hideBtns) {
-        try {
-          const clickTarget = el.matches('button, a') ? el : (el.querySelector('button, a') || el);
-          clickTarget.click();
-        } catch (_) {}
+      // Expand every collapsed tracked-item row using IW's exact chevron tooltip: "Show this item's value"
+      const chevrons = Array.from(box.querySelectorAll('[title="Show this item\'s value"]'));
+      for (const el of chevrons) {
+        if (!isVisible(el)) continue;
+        const clickTarget = el.matches('button, a') ? el : (el.querySelector('button, a') || el);
+        opened.add(prior.indexOf(el));
+        clickTarget.click();
       }
-      await waitFor(
-        () => Array.from(box.querySelectorAll('[title="Hide this item\'s value"]')).filter((el) => isVisible(el)).length === 0,
-        1200,
-        80
-      );
-      await sleep(80);
+      if (opened.size) {
+        // Wait for Anvil to finish swapping collapsed previews to full <pre>/<br> bodies
+        await waitFor(
+          () => box.querySelectorAll('[title="Show this item\'s value"]').length === 0,
+          3000,
+          100
+        );
+        await sleep(250);
+      }
+
+      // Clone and strip <s> (deleted diff runs when "Show changes" is enabled)
+      const clone = box.cloneNode(true);
+      clone.querySelectorAll('s').forEach((s) => s.remove());
+      // Convert <br> into explicit newlines so multi-line text items preserve every line break
+      clone.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+      // Remove chevron toggle buttons so ▸/▾ noise doesn't leak into text
+      clone.querySelectorAll('[title="Hide this item\'s value"], [title="Show this item\'s value"]').forEach((c) => c.remove());
+
+      clone.style.position = 'fixed';
+      clone.style.left = '-99999px';
+      clone.style.top = '0';
+      clone.style.width = '1200px';
+      let text = '';
+      document.body.appendChild(clone);
+      try {
+        text = (clone.innerText || clone.textContent || '')
+          .replace(/[▾▸]/g, '')
+          .replace(/\n{3,}/g, '\n\n')
+          .trim();
+      } finally {
+        clone.remove();
+      }
+
+      return text;
+    } finally {
+      const current = toggles();
+      if (current.length === prior.length) {
+        for (const index of opened) {
+          const button = current[index];
+          if (button?.title.startsWith('Hide ') && button.isConnected) clickEl(button);
+        }
+      }
+      details.forEach((d, i) => { d.open = prevDetails[i]; });
     }
-    details.forEach((d, i) => { d.open = prevDetails[i]; });
-    return text;
   }
 
   async function extractTrackedItems(setStatus) {
@@ -373,43 +368,40 @@
     const btnVisible = findButtonByTitle('Show information on tracked items') || findButtonByTitle('Hide information on tracked items');
     const btnHidden = findButtonByTitle('Show hidden tracked items') || findButtonByTitle('Hide hidden tracked items');
 
-    if (visibleBox && (!isVisible(visibleBox) || !(visibleBox.textContent || '').trim())) {
-      if (btnVisible) {
-        setStatus('Opening Tracked Items…');
-        btnVisible.click();
-        toggledVisible = true;
-        await waitFor(() => isVisible(visibleBox) && (visibleBox.textContent || '').trim().length > 0, 3000);
-        await sleep(150);
+    try {
+      if (visibleBox && (!isVisible(visibleBox) || !(visibleBox.textContent || '').trim())) {
+        if (btnVisible) {
+          setStatus('Opening Tracked Items…');
+          btnVisible.click();
+          toggledVisible = true;
+          await waitFor(() => isVisible(visibleBox) && (visibleBox.textContent || '').trim().length > 0, 3000);
+          await sleep(150);
+        }
+      }
+
+      if (hiddenBox && (!isVisible(hiddenBox) || !(hiddenBox.textContent || '').trim())) {
+        if (btnHidden) {
+          setStatus('Opening Hidden Tracked Items…');
+          btnHidden.click();
+          toggledHidden = true;
+          await waitFor(() => isVisible(hiddenBox) && (hiddenBox.textContent || '').trim().length > 0, 3000);
+          await sleep(150);
+        }
+      }
+
+      setStatus('Reading Tracked Items…');
+      const visibleText = await readTrackedBoxText(visibleBox);
+      const hiddenText = await readTrackedBoxText(hiddenBox);
+
+      return { visibleText, hiddenText };
+    } finally {
+      if (toggledHidden) {
+        if (hiddenBox?.isConnected && isVisible(hiddenBox)) findButtonByTitle('Hide hidden tracked items')?.click();
+      }
+      if (toggledVisible) {
+        if (visibleBox?.isConnected && isVisible(visibleBox)) findButtonByTitle('Hide information on tracked items')?.click();
       }
     }
-
-    if (hiddenBox && (!isVisible(hiddenBox) || !(hiddenBox.textContent || '').trim())) {
-      if (btnHidden) {
-        setStatus('Opening Hidden Tracked Items…');
-        btnHidden.click();
-        toggledHidden = true;
-        await waitFor(() => isVisible(hiddenBox) && (hiddenBox.textContent || '').trim().length > 0, 3000);
-        await sleep(150);
-      }
-    }
-
-    setStatus('Reading Tracked Items…');
-    const visibleText = await readTrackedBoxText(visibleBox);
-    const hiddenText = await readTrackedBoxText(hiddenBox);
-
-    // Restore original collapsed state cleanly
-    if (toggledHidden) {
-      const b = findButtonByTitle('Hide hidden tracked items') || findButtonByTitle('Show hidden tracked items');
-      if (b) b.click();
-      await sleep(100);
-    }
-    if (toggledVisible) {
-      const b = findButtonByTitle('Hide information on tracked items') || findButtonByTitle('Show information on tracked items');
-      if (b) b.click();
-      await sleep(100);
-    }
-
-    return { visibleText, hiddenText };
   }
 
   function findDebugSectionPanel(modal, headerBtn) {
@@ -1068,19 +1060,21 @@
 
   function extractCostModalText(costModal) {
     const lines = [];
-    const seen = new Set();
     const els = Array.from(costModal.querySelectorAll('.label-text, .button-text'));
     for (const el of els) {
       const t = (el.textContent || '').trim();
-      if (!t || seen.has(t)) continue;
+      if (!t) continue;
       if (/^The cost breakdown below/i.test(t) || /^AI providers charge/i.test(t) || /^OK$/i.test(t) || /^×?\s*Close$/i.test(t) || /^\{'images':/.test(t)) continue;
-      seen.add(t);
       lines.push(t);
     }
     return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   async function extractCostBreakdown(turnNum, setStatus, diag) {
+    if (!turnNum) {
+      diag.push('Cost omitted because the turn number is unknown');
+      return '';
+    }
     const creditsBtn = document.querySelector('.iw-top-bar__credits');
     if (!creditsBtn) {
       diag.push('Top-bar credits button not found');
@@ -1237,10 +1231,6 @@
         targetEntry = toggles.find((t) => t.num === String(turnNum)) || null;
       }
       if (targetEntry) break;
-      if (!turnNum && toggles.length > 0) {
-        targetEntry = toggles[0];
-        break;
-      }
       const showMore = findButtonByText(activityModal, 'Show more');
       if (showMore && attempt < 2) {
         const prevCount = toggles.length;
@@ -1249,14 +1239,6 @@
         await sleep(250);
       } else {
         break;
-      }
-    }
-
-    // If exact turnNum wasn't found, fall back to the most recent Turn row (never a Bonus/Purchase row)
-    if (!targetEntry) {
-      const toggles = findTurnToggles();
-      if (toggles.length > 0) {
-        targetEntry = toggles[0];
       }
     }
 
@@ -1307,7 +1289,7 @@
         diag.push(`Could not find Cost breakdown button for ${targetEntry.txt}`);
       }
     } else {
-      diag.push('No Turn rows found in Credit activity');
+      diag.push(`Cost omitted because Turn ${turnNum} was not found in Credit activity`);
     }
 
     await closeModal(activityModal);
@@ -1345,17 +1327,27 @@
       try {
         const perm = await savedDirHandle.queryPermission({ mode: 'readwrite' });
         if (perm === 'granted' || (await savedDirHandle.requestPermission({ mode: 'readwrite' })) === 'granted') {
+          if (isExporting) checkCancelled();
           const fh = await savedDirHandle.getFileHandle(filename, { create: true });
           const writable = await fh.createWritable();
-          await writable.write(content);
-          await writable.close();
+          try {
+            if (isExporting) checkCancelled();
+            await writable.write(content);
+            if (isExporting) checkCancelled();
+            await writable.close();
+          } catch (err) {
+            try { await writable.abort(); } catch (_) {}
+            throw err;
+          }
           return `Saved to ${savedDirHandle.name}/${filename}`;
         }
       } catch (err) {
+        if (isExporting) checkCancelled();
         console.warn('[IW Turn Exporter] Direct folder save failed, falling back to download:', err);
       }
     }
 
+    if (isExporting) checkCancelled();
     // 2. Fallback: browser download
     const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
@@ -1401,10 +1393,8 @@
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
     if (Object.prototype.hasOwnProperty.call(obj, seg)) return seg;
     const want = normLtmKey(seg);
-    for (const k of Object.keys(obj)) {
-      if (normLtmKey(k) === want) return k;
-    }
-    return null;
+    const matches = Object.keys(obj).filter(k => normLtmKey(k) === want);
+    return matches.length === 1 ? matches[0] : null;
   }
 
   function getEditableNodeParts(row) {
@@ -1506,12 +1496,13 @@
   function findRowByKeyInContainer(container, segment) {
     const want = normLtmKey(segment);
     const rows = getDirectChildTreeRows(container);
+    const matches = [];
     for (const r of rows) {
       const keyEl = r.querySelector('[anvil-role~="tree-key"] .label-text');
       const keyTxt = (keyEl?.textContent || '').trim();
-      if (normLtmKey(keyTxt) === want) return r;
+      if (normLtmKey(keyTxt) === want) matches.push(r);
     }
-    return null;
+    return matches.length === 1 ? matches[0] : null;
   }
 
   async function openEditableLtmModal(setStatus) {
@@ -1644,11 +1635,19 @@
       if (!path || path.length === 0) {
         throw new Error(`Edit #${i + 1} is missing a valid "path" array.`);
       }
-      const hasDelete = Boolean(raw.delete);
-      const hasSet = Object.prototype.hasOwnProperty.call(raw, 'set');
-      const hasFindReplace = Object.prototype.hasOwnProperty.call(raw, 'find') && Object.prototype.hasOwnProperty.call(raw, 'replace');
-      if (!hasDelete && !hasSet && !hasFindReplace) {
-        throw new Error(`Edit #${i + 1} (${path.join(' → ')}) must specify "set", "find"+"replace", or "delete": true.`);
+      const has = key => Object.prototype.hasOwnProperty.call(raw, key);
+      const hasDelete = raw.delete === true;
+      const hasSet = has('set');
+      const hasFindReplace = has('find') && has('replace');
+      if (['delete', 'all', 'replaceAll'].some(key => has(key) && typeof raw[key] !== 'boolean') ||
+          Number(hasDelete) + Number(hasSet) + Number(hasFindReplace) !== 1 ||
+          has('find') !== has('replace') || (hasFindReplace && (typeof raw.find !== 'string' || !raw.find)) ||
+          (has('index') && (!Number.isSafeInteger(raw.index) || raw.index < 0 || has('match'))) ||
+          (has('match') && (typeof raw.match !== 'string' || !raw.match.trim())) ||
+          (raw.all && !has('match')) || (raw.replaceAll && !hasFindReplace) ||
+          (hasSet && (raw.set === null || typeof raw.set === 'object')) ||
+          (hasFindReplace && typeof raw.replace !== 'string') || path.some(seg => !seg.trim())) {
+        throw new Error('Invalid edit #' + (i + 1) + '. Use one operation, plain text and unambiguous selectors.');
       }
       return {
         origOrder: i,
@@ -1672,7 +1671,7 @@
       if (!before.includes(op.find)) {
         return { changed: false, after: before, error: `Substring "${op.find.slice(0, 40)}" not found in current value` };
       }
-      const after = op.replaceAll ? before.split(op.find).join(op.replace) : before.replace(op.find, op.replace);
+      const after = op.replaceAll ? before.split(op.find).join(op.replace) : before.replace(op.find, () => op.replace);
       return { changed: after !== before, after, error: null };
     }
     return { changed: false, after: before, error: 'Unsupported edit operation' };
@@ -1693,21 +1692,7 @@
         continue;
       }
 
-      if (!bridgeLtm) {
-        // Fallback when bridge didn't capture: allow direct scalar/index operations without pre-diff
-        planned.push({
-          op,
-          pathStr,
-          targetIndex: op.index,
-          verifyHint: op.match || '',
-          before: '(live DOM lookup at apply time)',
-          after: op.delete ? '(DELETE)' : (op.set !== null ? op.set : `replace "${op.find}" → "${op.replace}"`),
-          status: 'ready'
-        });
-        continue;
-      }
-
-      // Walk bridgeLtm along op.path
+      if (!bridgeLtm) throw new Error('Live memory unavailable. Close World Debug Tools and preview again.');
       let cur = bridgeLtm;
       let missingSeg = null;
       const resolvedPath = [];
@@ -1752,7 +1737,7 @@
               pathStr: `${resolvedPath.join(' → ')}[${op.index}]`,
               isListItem: true,
               targetIndex: op.index,
-              verifyHint: before.slice(0, 40),
+              verifyHint: before,
               before: formatLtmRecordItem(item),
               after: '(DELETE)',
               status: 'ready'
@@ -1765,7 +1750,7 @@
               pathStr: `${resolvedPath.join(' → ')}[${op.index}]`,
               isListItem: true,
               targetIndex: op.index,
-              verifyHint: before.slice(0, 40),
+              verifyHint: before,
               before,
               after: calc.after,
               status: calc.error ? 'error' : (calc.changed ? 'ready' : 'noop'),
@@ -1822,7 +1807,7 @@
               pathStr: `${resolvedPath.join(' → ')}[${h.idx}]`,
               isListItem: true,
               targetIndex: h.idx,
-              verifyHint: h.body.slice(0, 40),
+              verifyHint: h.body,
               before: h.formatted,
               after: '(DELETE)',
               status: 'ready'
@@ -1835,7 +1820,7 @@
               pathStr: `${resolvedPath.join(' → ')}[${h.idx}]`,
               isListItem: true,
               targetIndex: h.idx,
-              verifyHint: h.body.slice(0, 40),
+              verifyHint: h.body,
               before: h.body,
               after: calc.after,
               status: calc.error ? 'error' : (calc.changed ? 'ready' : 'noop'),
@@ -1843,6 +1828,11 @@
             });
           }
         }
+        continue;
+      }
+
+      if (op.index !== null || op.match !== null) {
+        planned.push({ op, pathStr, status: 'error', error: 'List selector supplied for a non-list field.' });
         continue;
       }
 
@@ -1880,7 +1870,7 @@
           pathStr: resolvedPath.join(' → '),
           isListItem: false,
           targetIndex: null,
-          verifyHint: before.slice(0, 40),
+          verifyHint: before,
           before,
           after: '(DELETE FIELD)',
           status: 'ready'
@@ -1893,7 +1883,7 @@
           pathStr: resolvedPath.join(' → '),
           isListItem: false,
           targetIndex: null,
-          verifyHint: before.slice(0, 40),
+          verifyHint: before,
           before,
           after: calc.after,
           status: calc.error ? 'error' : (calc.changed ? 'ready' : 'noop'),
@@ -1902,18 +1892,26 @@
       }
     }
 
-    // Order execution: non-deletes first in original order, then deletes in DESCENDING index order per list so earlier deletes never shift indices
-    const ready = planned.filter((p) => p.status === 'ready');
+    // Resolve overlaps before staging. Keep each list's deletions together and highest index first.
+    const targets = new Map();
+    for (const row of planned) {
+      if (row.status !== 'ready') continue;
+      const key = JSON.stringify([row.resolvedPath, row.targetIndex]);
+      if (targets.has(key)) {
+        for (const conflict of [row, targets.get(key)]) {
+          conflict.status = 'error';
+          conflict.error = 'Two edits target this item. Combine them before previewing.';
+        }
+      } else targets.set(key, row);
+    }
+    const ready = planned.filter(p => p.status === 'ready');
     ready.sort((a, b) => {
       if (a.op.delete !== b.op.delete) return a.op.delete ? 1 : -1;
-      if (a.op.delete && b.op.delete && a.isListItem && b.isListItem) {
-        const pkA = (a.resolvedPath || a.op.path).join('/');
-        const pkB = (b.resolvedPath || b.op.path).join('/');
-        if (pkA === pkB) return (b.targetIndex ?? 0) - (a.targetIndex ?? 0);
-      }
-      return a.op.origOrder - b.op.origOrder;
+      if (!a.op.delete) return a.op.origOrder - b.op.origOrder;
+      const left = JSON.stringify(a.resolvedPath);
+      const right = JSON.stringify(b.resolvedPath);
+      return left === right ? (b.targetIndex ?? 0) - (a.targetIndex ?? 0) : (left < right ? -1 : 1);
     });
-
     return { all: planned, ready };
   }
 
@@ -1945,14 +1943,11 @@
         }
       }
 
-      // If targeting a list item inside container, select by verified index (with fallback scan if no bridge index)
+      // Use only the resolved list index and verify the full value before applying.
       if (item.isListItem) {
         const rows = getDirectChildTreeRows(container);
         if (item.targetIndex !== null && item.targetIndex >= 0 && item.targetIndex < rows.length) {
           targetRow = rows[item.targetIndex];
-        } else if (item.op.match) {
-          const needle = item.op.match.toLowerCase();
-          targetRow = rows.find((r) => (r.textContent || '').toLowerCase().includes(needle)) || null;
         }
         if (!targetRow) {
           return { ok: false, reason: `List row [${item.targetIndex}] not found in DOM` };
@@ -1966,15 +1961,14 @@
 
       let parts = getEditableNodeParts(targetRow);
 
-      // Verify full text matches expectation before mutating (if verifyHint is present)
-      if (item.verifyHint && parts.fullTextEl) {
-        const liveTxt = (parts.fullTextEl.textContent || '').trim();
-        if (liveTxt && !liveTxt.toLowerCase().includes(item.verifyHint.toLowerCase().slice(0, 24))) {
-          return { ok: false, reason: `Safety mismatch: DOM text did not match expected item ("${liveTxt.slice(0, 35)}…")` };
-        }
-      }
-
       if (item.op.delete) {
+        if (item.verifyHint || item.isListItem) {
+          const current = (parts.fullTextEl?.textContent || '').replace(/\r\n/g, '\n').trim();
+          const expected = [item.verifyHint, item.before].map(text => String(text).replace(/\r\n/g, '\n').trim());
+          if (!current || !expected.includes(current)) {
+            return { ok: false, reason: 'Could not verify the full value for deletion. Check this entry in IW.' };
+          }
+        }
         if (!parts.trashBtn || !isVisible(parts.trashBtn)) {
           return { ok: false, reason: 'Delete button (trash) not visible on this node (read-only)' };
         }
@@ -1985,9 +1979,9 @@
         const modalsNow = getOpenModals();
         if (modalsNow.length > 1) {
           const topModal = modalsNow[modalsNow.length - 1];
-          if (topModal !== modal) {
+          if (topModal !== modal && /\b(delet\w*|remov\w*)\b/i.test(topModal.textContent || '')) {
             const confirmBtn =
-              findButtonByText(topModal, 'Delete', { exact: false }) ||
+              findButtonByText(topModal, 'Delete', { exact: true }) ||
               findButtonByText(topModal, 'Yes', { exact: true }) ||
               findButtonByText(topModal, 'Confirm', { exact: false }) ||
               findButtonByText(topModal, 'OK', { exact: true });
@@ -1997,12 +1991,12 @@
             }
           }
         }
-        await waitFor(
+        const removed = await waitFor(
           () => !document.body.contains(targetRow) || (targetRow.parentElement && targetRow.parentElement.children.length < parentRowCountBefore),
           2000,
           60
         );
-        return { ok: true };
+        return removed ? { ok: true } : { ok: false, reason: 'Deletion was not confirmed' };
       }
 
       // Edit operation (set or find+replace)
@@ -2023,6 +2017,10 @@
       }
 
       const liveCurrent = parts.textarea.value;
+      if (liveCurrent.replace(/\r\n/g, '\n') !== String(item.before).replace(/\r\n/g, '\n')) {
+        if (parts.cancelBtn && isVisible(parts.cancelBtn)) parts.cancelBtn.click();
+        return { ok: false, reason: 'Value changed since preview. Review the live entry.' };
+      }
       const finalCalc = computeReplacementText(liveCurrent, item.op);
       if (finalCalc.error) {
         if (parts.cancelBtn && isVisible(parts.cancelBtn)) parts.cancelBtn.click();
@@ -2036,7 +2034,8 @@
         return { ok: false, reason: 'Inline Save button not visible' };
       }
       parts.saveBtn.click();
-      await waitFor(() => !isVisible(getEditableNodeParts(targetRow).textarea), 2500, 40);
+      const closed = await waitFor(() => !isVisible(getEditableNodeParts(targetRow).textarea), 2500, 40);
+      if (!closed) return { ok: false, reason: 'Inline Save did not finish' };
       await sleep(100);
       return { ok: true };
     } finally {
@@ -2051,10 +2050,7 @@
 
   function openLtmPatcherDialog(setStatus) {
     const existing = document.getElementById('iw-ltm-patcher-overlay');
-    if (existing) {
-      releaseBridgeLtm();
-      existing.remove();
-    }
+    if (existing) return;
 
     const overlay = document.createElement('div');
     overlay.id = 'iw-ltm-patcher-overlay';
@@ -2109,7 +2105,7 @@
     headerRow.appendChild(xBtn);
 
     const hint = document.createElement('div');
-    hint.textContent = 'Load a .json patch file or paste patch JSON below. Untouched LTM fields are never modified. A full JSON backup is saved automatically before applying.';
+    hint.textContent = 'Load or paste patch JSON. Review every change. Keep backup enabled to request a copy before applying.';
     Object.assign(hint.style, { fontSize: '12px', color: '#a5b3d6', lineHeight: '1.4' });
 
     const toolsRow = document.createElement('div');
@@ -2175,14 +2171,23 @@
       lineHeight: '1.4'
     });
 
+    function invalidatePreview() {
+      lastSession = null;
+      previewBox.replaceChildren();
+      previewBox.style.display = applyReviewBtn.style.display = applySaveBtn.style.display = 'none';
+      msgLine.textContent = '';
+    }
+    jsonArea.addEventListener('input', invalidatePreview);
     fileInput.addEventListener('change', async () => {
       const f = fileInput.files && fileInput.files[0];
       if (!f) return;
       jsonArea.value = await f.text();
+      invalidatePreview();
       fileInput.value = '';
     });
 
     exampleBtn.onclick = () => {
+      invalidatePreview();
       jsonArea.value = JSON.stringify({
         edits: [
           {
@@ -2250,7 +2255,11 @@
 
     previewBtn.onclick = async () => {
       try {
-        const edits = parseLtmPatchJson(jsonArea.value);
+        invalidatePreview();
+        const source = jsonArea.value;
+        const title = extractHeaderAndTurn().title;
+        if (!title) throw new Error('Open an active turn first.');
+        const edits = parseLtmPatchJson(source);
         previewBtn.disabled = true;
         applyReviewBtn.style.display = 'none';
         applySaveBtn.style.display = 'none';
@@ -2265,7 +2274,8 @@
         }
 
         const plan = planLtmEdits(edits, opened.bridgeLtm);
-        lastSession = { ...opened, plan };
+        if (jsonArea.value !== source || title !== extractHeaderAndTurn().title) throw new Error('Preview changed. Try again.');
+        lastSession = { ...opened, plan, source, title };
 
         previewBox.innerHTML = '';
         previewBox.style.display = 'block';
@@ -2302,10 +2312,10 @@
           } else {
             const bDiv = document.createElement('div');
             bDiv.style.color = '#f5a5a5';
-            bDiv.textContent = `- ${String(p.before).slice(0, 220)}${String(p.before).length > 220 ? '…' : ''}`;
+            bDiv.textContent = '- ' + p.before;
             const aDiv = document.createElement('div');
             aDiv.style.color = '#8ef0b5';
-            aDiv.textContent = `+ ${String(p.after).slice(0, 220)}${String(p.after).length > 220 ? '…' : ''}`;
+            aDiv.textContent = '+ ' + p.after;
             entry.appendChild(bDiv);
             entry.appendChild(aDiv);
           }
@@ -2315,8 +2325,8 @@
         const errCount = plan.all.filter((x) => x.status === 'error').length;
         if (plan.ready.length > 0) {
           applyReviewBtn.style.display = '';
-          applySaveBtn.style.display = '';
-          setMsg(`Ready: ${plan.ready.length} edit(s) matched${errCount ? `, ${errCount} skipped/error` : ''}. Choose Apply & Review or Apply & Save.`);
+          applySaveBtn.style.display = errCount ? 'none' : '';
+          setMsg('Ready for review. ' + plan.ready.length + ' matched, ' + errCount + ' errors.');
         } else {
           setMsg(`No applicable edits found (${errCount} error(s)).`, true);
         }
@@ -2329,6 +2339,12 @@
 
     const runApply = async (autoClickSaveChanges) => {
       if (!lastSession || lastSession.plan.ready.length === 0) return;
+      if (lastSession.source !== jsonArea.value || lastSession.title !== extractHeaderAndTurn().title ||
+          !lastSession.ltmRoot.isConnected || !isVisible(lastSession.modal)) {
+        invalidatePreview();
+        setMsg('The turn, editor or patch changed. Preview again.', true);
+        return;
+      }
       previewBtn.disabled = true;
       applyReviewBtn.disabled = true;
       applySaveBtn.disabled = true;
@@ -2351,32 +2367,35 @@
         overlay.style.display = 'none';
         const results = [];
         for (let i = 0; i < lastSession.plan.ready.length; i++) {
+          if (!lastSession.ltmRoot.isConnected || lastSession.title !== extractHeaderAndTurn().title) {
+            throw new Error('Turn or editor changed. Review any staged changes in IW.');
+          }
           const item = lastSession.plan.ready[i];
           setStatus(`Patching LTM (${i + 1}/${lastSession.plan.ready.length}): ${item.pathStr}…`);
           const res = await applySinglePlannedEdit(lastSession.ltmRoot, lastSession.modal, item);
           results.push({ pathStr: item.pathStr, ...res });
+          if (!res.ok) break;
         }
 
         const okCount = results.filter((r) => r.ok).length;
         const failList = results.filter((r) => !r.ok);
 
-        if (okCount > 0 && autoClickSaveChanges) {
+        if (!failList.length && okCount === lastSession.plan.ready.length && autoClickSaveChanges) {
           setStatus('Clicking "Save changes"…');
           const saveChangesBtn = await waitFor(
             () => findButtonByText(lastSession.modal, 'Save changes', { exact: true }),
             3000,
             100
           );
-          if (saveChangesBtn && isVisible(saveChangesBtn)) {
+          if (saveChangesBtn && isVisible(saveChangesBtn) && !saveChangesBtn.disabled &&
+              lastSession.title === extractHeaderAndTurn().title) {
             saveChangesBtn.click();
-            await sleep(700);
+            closeDialog();
+            setStatus('Save requested for ' + okCount + ' LTM edit(s). Check IW for confirmation.');
+          } else {
+            closeDialog();
+            setStatus('Save unavailable. Review staged edits in IW.', true);
           }
-          closeDialog();
-          setStatus(
-            failList.length
-              ? `✓ Saved ${okCount}/${results.length} LTM edits (${failList.length} skipped)`
-              : `✓ Patched & saved ${okCount} LTM edit(s)!`
-          );
         } else {
           // Leave IW's modal open right at "Save changes" / "Discard changes" for manual review
           const saveChangesBtn = findButtonByText(lastSession.modal, 'Save changes', { exact: true });
@@ -2386,12 +2405,13 @@
           closeDialog();
           setStatus(
             failList.length
-              ? `Staged ${okCount}/${results.length} LTM edits (${failList[0].reason}) — click "Save changes"`
+              ? 'Stopped after ' + okCount + ' staged edit(s). Review or discard in IW. ' + failList[0].reason
               : `✓ Staged ${okCount} LTM edit(s) — click "Save changes" to commit!`
           );
         }
       } catch (err) {
         overlay.style.display = 'flex';
+        invalidatePreview();
         setMsg(`Apply error: ${err.message || err}`, true);
       } finally {
         previewBtn.disabled = false;
@@ -2597,7 +2617,7 @@
     // Restore remembered folder handle from IndexedDB on load
     (async () => {
       const restored = await loadPersistedDirHandle();
-      if (!restored) return;
+      if (!restored || savedDirHandle) return;
       savedDirHandle = restored;
       try {
         const perm = await savedDirHandle.queryPermission({ mode: 'readwrite' });
@@ -2618,7 +2638,12 @@
         setStatus('Stopping export…', true);
         return;
       }
+      if (document.getElementById('iw-ltm-patcher-overlay') || getOpenModals().length) {
+        setStatus('Close the open dialog before exporting.', true);
+        return;
+      }
       isExporting = true;
+      folderBtn.disabled = true;
       exportCancelled = false;
       exportBtn.textContent = '⏹ Stop';
       exportBtn.style.background = exportStopBg;
@@ -2626,7 +2651,7 @@
 
       try {
         const header = extractHeaderAndTurn();
-        if (!header.title && !document.querySelector('.anvil-rich-text')) {
+        if (!header.turnNum) {
           setStatus('Open a game turn first!', true);
           return;
         }
@@ -2640,12 +2665,17 @@
         const diag = [];
         setStatus('Reading turn text…');
         const { playerAction, outputText } = extractPlayerActionAndOutput();
+        if (!outputText) throw new Error('Wait for the turn to finish loading.');
         const secretInfo = extractSecretInfo();
         const tracked = await extractTrackedItems(setStatus);
         const debug = await extractWorldDebug(setStatus, diag, { includeFullLtm: ltmCheck.checked });
         const costText = costCheck.checked ? await extractCostBreakdown(header.turnNum, setStatus, diag) : '';
 
         checkCancelled();
+        const current = extractPlayerActionAndOutput();
+        if (header.title !== extractHeaderAndTurn().title || current.playerAction !== playerAction || current.outputText !== outputText) {
+          throw new Error('Turn changed during export. Wait for it to finish and retry.');
+        }
         let content = buildTurnDump({ header, playerAction, outputText, secretInfo, debug, tracked, costText });
         if (diag.length > 0) {
           content += `\n[Exporter Diagnostics: ${diag.join(' | ')}]\n`;
@@ -2660,21 +2690,19 @@
       } catch (err) {
         if (err && err.name === 'ExportCancelledError') {
           setStatus('⏹ Export stopped', true);
-          // Close any modal left open by the aborted export
-          try {
-            const openModals = getOpenModals();
-            for (let i = openModals.length - 1; i >= 0; i--) {
-              const okBtn = findButtonByText(openModals[i], 'OK', { exact: true }) ||
-                openModals[i].querySelector('button.close, [aria-label="Close"]');
-              if (okBtn) okBtn.click();
+          // Never acknowledge an unrelated confirmation when cancelling.
+          for (const modal of getOpenModals().reverse()) {
+            if (/world debug tools|credit activity|total turn cost/i.test(modal.textContent || '')) {
+              modal.querySelector('button.close, [aria-label="Close"]')?.click();
             }
-          } catch (_) {}
+          }
         } else {
           console.error('[IW Turn Exporter] Export failed:', err);
           setStatus(`Error: ${err.message}`, true);
         }
       } finally {
         isExporting = false;
+        folderBtn.disabled = false;
         exportCancelled = false;
         exportBtn.textContent = '⬇ Export Turn';
         exportBtn.style.background = exportDefaultBg;

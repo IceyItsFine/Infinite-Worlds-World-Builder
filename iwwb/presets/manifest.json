@@ -19,7 +19,7 @@
       "conflictsWith": [],
       "pairsWellWith": ["core-living-world-pacing", "core-three-band-memory", "mod-tactical-combat", "mod-summarizer-profiles"],
       "attribution": "IWWB Original (Summary Secret-Info-fact guard inspired by TheFred's Creative Director; No-Draft-Step anti-overthinking guard inspired by Plucky Sweet Peach's Caracal Experience, with feedback from Waganga, on the IW Wiki)",
-      "solves": "Preset-option Evaluation bypasses, Thinking-token prose-redrafting spikes, Secret Info retroactive rewrite spirals, strict 6-turn STM-wipe amnesia, V12 LTM Lore rule-bloat, sticky blank NPC Voice/One-liner headers, and short-horizon Secrets eviction."
+      "solves": "Preset-option Evaluation bypasses, Thinking-token prose-redrafting spikes, Secret Info retroactive rewrite spirals, STM-compression amnesia, V12 LTM Lore rule-bloat, sticky blank NPC Voice/One-liner headers, and short-horizon Secrets eviction."
     },
     {
       "id": "core-yaml-sync-watchdogs",
@@ -79,7 +79,7 @@
       "conflictsWith": [],
       "pairsWellWith": ["core-runtime-consumers", "mod-summarizer-profiles", "mod-dynamic-weather", "mod-skills-inventory-reputation"],
       "attribution": "IWWB Original",
-      "solves": "Sudden continuity loss across strict 6-turn STM wipes, V12 native Secrets eviction (~18 turns), bloated unsorted notes hitting 10,000 chars, and immersion-breaking raw day counters leaking into dialogue."
+      "solves": "Sudden continuity loss across 6-turn STM-to-LTM compressions, V12 native Secrets eviction (~18 turns), bloated unsorted notes hitting 10,000 chars, and immersion-breaking raw day counters leaking into dialogue."
     },
     {
       "id": "mod-tactical-combat",

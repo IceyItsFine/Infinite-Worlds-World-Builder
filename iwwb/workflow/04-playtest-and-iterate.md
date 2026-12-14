@@ -1,6 +1,6 @@
 # Stage 4 — Playtest & Iterate (Seamless Turn-Export & Feedback Engine)
 
-> **Goal:** Turn real Infinite Worlds live play—captured via 1-click `Turn <N>.txt` exports (`tools/iw-turn-exporter-v1.2.2.zip`), player/beta feedback notes, or exported world JSONs—into surgical, verified patches (`_v2.json`, `_v3.json`, ...) in **1–2 turns**, and keep long-running saves aligned with updated world versions via selective **`⬆ Patch LTM`** JSON patches.
+> **Goal:** Turn real Infinite Worlds live play—captured via 1-click `Turn <N>.txt` exports (`tools/iw-turn-exporter-v1.2.3.zip`), player/beta feedback notes, or exported world JSONs—into surgical, verified patches (`_v2.json`, `_v3.json`, ...) in **1–2 turns**, and keep long-running saves aligned with updated world versions via selective **`⬆ Patch LTM`** JSON patches.
 
 ---
 
@@ -8,8 +8,8 @@
 
 *(If the creator dropped an already-built world `.json` that has not been onboarded into `context.md` / `world/blueprint.md` yet, run `iwwb/workflow/00-import-existing-world.md` first!)*
 
-### Recommended 1-Click Capture & LTM Patch Setup (`tools/iw-turn-exporter-v1.2.2.zip`)
-- Unzip `tools/iw-turn-exporter-v1.2.2.zip` and load it unpacked in Chrome/Edge/Brave (60 seconds—instructions inside its `README.md`).
+### Recommended 1-Click Capture & LTM Patch Setup (`tools/iw-turn-exporter-v1.2.3.zip`)
+- Unzip `tools/iw-turn-exporter-v1.2.3.zip` and load it unpacked in Chrome/Edge/Brave (60 seconds—instructions inside its `README.md`).
 - **Enable World Debug Tools in Infinite Worlds (Recommended):** Open Infinite Worlds' **World debug tools** (*"Here be dragons"*) menu and check all 6 options (**Instructions sent to the AI**, **Trigger status**, **AI thinking and evaluation**, **Long term memory**, **Include "Extra-hidden" tracked items in "Hidden tracked items" view**, and **PawScript**). The exporter still works without them (capturing narrative, Secret Info, standard trackers, and `+Cost`), but **Extra-hidden tracked items** is needed to capture `ai_only` YAML trackers and **Long term memory** is required for `+LTM` exports and **`⬆ Patch LTM`**.
 - Click **`📁 Folder`** on Infinite Worlds' floating bar and select this workspace's **`playtests/`** folder.
 - Click **`⬇ Export Turn`** (`☑ +Cost` on by default; check **`☑ +LTM`** whenever you want a full Long-Term Memory audit or live-save LTM migration patch). Every `Turn <N>.txt` lands straight in `playtests/`.
@@ -60,7 +60,7 @@ When inspecting one or more `Turn <N>.txt` files in `playtests/`, read the five 
 | KIB never activates (or fires every single turn) | Relying on Tracked Item text (not scanned!), missing plural/variant keyword, or keyword collides with `Secret Info` header | Add exact singular/plural keywords, add Always-On cold-turn pointer, or rename colliding `Secret Info` header |
 | Math/combat/constraints skipped on some turns | Player clicked Preset Option 1–3, bypassing `evaluationRequest` | Strengthen compact preset-turn fallback inside `descriptionRequest` |
 | Massive `Secret Info` / `Thinking` credit spike | Retroactive *"audit and rewrite prose"* command, model drafting full prose inside Thinking tokens, contradictory rules, or uncached multi-turn combat math | Use `Next-Turn Correction Plan`, add the ~45-word **No-Draft-Step** guard from `engine-core/runtime-and-consumers.md`, resolve rule conflicts, and cache `Active Combat State` in `Secret Info` |
-| Sudden amnesia around Turn 7–9 | Strict `6`-turn `STM` wipe erased short-lived notes | Enforce `>=10`-turn survival floor on `recent_t*` ledger entries (4-turn margin past the 6-turn wipe) and sharpen `summaryRequest` |
+| Sudden amnesia around Turn 9, 15, 21... | Async `6`-turn `STM`→`LTM` compression (post-T8, T14, T20...) dropped older turns out of `STM` (leaving only the `2` newest turns) and short-lived notes retired too early | Enforce `>=10`-turn survival floor on `recent_t*` ledger entries (safely clearing the `8–9` turn compression window) and sharpen `summaryRequest` |
 | Long-running secret vanished after ~18–20 turns | Native V12 LTM `Secrets` evicts on a short rolling window (`~15` secrets / `~3` cycles) | Store enduring campaign secrets (`>18` turns) in `_sys_notes` `core_*` or a dedicated Tracked Item; treat native `Secrets` as a short-horizon buffer only |
 | LTM `Lore` clogged with system rules or NPC cards stuck on old rank / `Voice: Not yet shown` | Missing `"Campaign Lore Only"` clause or V12 Frozen Header blind spot | Apply `modules/summarizer-profiles.md`: enforce `"Campaign Lore Only (No System Rules)"`, defer live stats to Tracked Items, and explicitly instruct `summaryRequest` to overwrite stale `One liner`/`Goals` and `"Not yet shown"` `Voice` slots |
 | Per-turn credits higher than target weight class | Too much conditional lore in Always-On blocks, non-YAML multi-entry trackers, or redundant `formatExample` text | Split conditional lore into `0`-token KIBs (`mod-primer-to-kib`), convert multi-entry Text trackers to YAML + `player_only` sync, strip redundant `formatExample` |
@@ -91,7 +91,7 @@ When processing multiple turn exports or mixed player feedback:
 ### Why This Exists
 When you iterate continuously on a world (`_v1.json` → `_v2.json` → `_v3.json`...) while continuing a **single live playthrough**, Infinite Worlds' Long Term Memory (LTM) carries forward artifacts from earlier versions of the world—superseded rules or terminology leaked into `Lore`, outdated tier/rank names, obsolete mechanics, frozen NPC `One liner`/`Goals`/`Voice` headers, or corrupted `Key moments`. Even after you import the upgraded world JSON, those old LTM entries keep getting retrieved and pulling the AI back toward earlier-version behavior.
 
-Instead of abandoning a long-running playtest save or hand-editing dozens of LTM boxes in the browser, `tools/iw-turn-exporter-v1.2.2.zip` includes **`⬆ Patch LTM`** (requires **Long term memory** enabled in Infinite Worlds → **World debug tools**) so you can export your live save's LTM, let your IWWB assistant diff it against the **current** version of your world, and surgically patch **only** the stale/legacy fields—leaving every valid story memory 100% untouched.
+Instead of abandoning a long-running playtest save or hand-editing dozens of LTM boxes in the browser, `tools/iw-turn-exporter-v1.2.3.zip` includes **`⬆ Patch LTM`** (requires **Long term memory** enabled in Infinite Worlds → **World debug tools**) so you can export your live save's LTM, let your IWWB assistant diff it against the **current** version of your world, and surgically patch **only** the stale/legacy fields—leaving every valid story memory 100% untouched.
 
 ### Fast 4-Step LTM Patch Loop
 1. **Export Full LTM from Your Live Save:** On the active turn in Infinite Worlds, check **`☑ +LTM`** on the floating exporter bar and click **`⬇ Export Turn`** so `playtests/Turn <N>.txt` captures the full LTM tree.
@@ -99,7 +99,7 @@ Instead of abandoning a long-running playtest save or hand-editing dozens of LTM
 3. **Generate a Surgical Patch JSON (`playtests/ltm_patch_v<N>.json` + Copy-Ready Chat Block):**
    - Compare every exported LTM section (`Story`, `Current situation`, `Key moments`, `Characters`, `Plot threads`, `Secrets`, `Lore`, `Future notes`) against the current `world/src/` / `world/builds/<slug>_vN.json` rules, terminology, and live tracked state.
    - Present a short summary table of every stale artifact found and why it conflicts with the current world version.
-   - Write a minimal JSON file (e.g. `playtests/ltm_patch_v<N>.json`) using `iw-turn-exporter-v1.2.2`'s exact `"edits"` format:
+   - Write a minimal JSON file (e.g. `playtests/ltm_patch_v<N>.json`) using `iw-turn-exporter-v1.2.3`'s exact `"edits"` format:
      - Each edit specifies `"path"` (case- and underscore-insensitive, e.g., `["current_situation"]`, `["lore"]`, `["key_moments"]`, `["story"]`, `["plot_threads"]`, `["secrets"]`, `["future_notes"]`, or `["characters", "<Exact Character Name>", "one_liner" | "goals" | "voice" | "facts" | "developments" | "secrets"]`) plus ONE action: `"set"`, `"find"` + `"replace"`, or `"delete": true`.
      - For list fields (`story`, `key_moments`, `lore`, `secrets`, `plot_threads`, or character `facts`/`developments`/`secrets`), target entries with `"match"` (a unique substring; add `"all": true` only when intentionally targeting every matching item) or 0-based `"index"`.
      - **Strict Safety Guardrails:**
@@ -131,4 +131,4 @@ Instead of abandoning a long-running playtest save or hand-editing dozens of LTM
 4. **Preview, Back Up & Apply in Infinite Worlds:**
    - Click **`⬆ Patch LTM`** on the floating bar, click **`📂 Load .json File`** to select `playtests/ltm_patch_v<N>.json` (or paste the JSON directly), and click **`🔍 Preview Diff Against Live LTM`**.
    - Keep **`☑ Save LTM JSON backup first`** checked (on by default) so a timestamped safety backup is saved automatically before any edit touches the page.
-   - Click **`✓ Apply & Review (Manual Save)`** *(recommended default so you can inspect the staged edits in IW's LTM editor and click IW's own `Save changes` button)*, or **`⚡ Apply & Save Changes`** to apply and save automatically.
+   - Click **`✓ Apply & Review (Manual Save)`** *(recommended default so you can inspect the staged edits in IW's LTM editor and click IW's own `Save changes` button)*, or **`⚡ Apply & Save Changes`** to stage all clean edits and request a save automatically (verify IW confirms the save).

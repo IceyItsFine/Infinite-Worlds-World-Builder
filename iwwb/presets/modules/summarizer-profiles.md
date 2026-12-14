@@ -17,10 +17,10 @@ attribution: IWWB Original (Engineered from empirical IW V12 LTM 200+ turn memor
 
 # V12 LTM Genre-Tuned Summarizer Instruction Profiles
 
-> **Pick ONE profile below in `world/blueprint.md`** to populate `summaryRequest` (runs strictly every `6` turns before `STM` wipes).
+> **Pick ONE profile below in `world/blueprint.md`** to populate `summaryRequest` (runs asynchronously every `6` turns after Turns `8, 14, 20...`, compressing the oldest `6` turns into LTM while keeping the `2` newest turns in `STM`).
 >
 > **Empirical V12 LTM Realities All 4 Profiles Respect:**
-> - Strict **`6`-turn** cycle (`T6, T12, T18, ...`) feeding a base-6 `Story` pyramid (`6 → 36`) and selective keyword-filtered retrieval (`~19%` injected per turn).
+> - Strict **`6`-turn** batching (`T1–T6`, `T7–T12`, `T13–T18`, ..., triggered asynchronously after Turns `8, 14, 20...` while keeping a `2`-turn `STM` tail) feeding a base-6 `Story` pyramid (`6 → 36`) and selective keyword-filtered retrieval (`~19%` injected per turn).
 > - **`Secrets` is a short-horizon rolling buffer (`~15` surviving / `~18` turns)** — enduring secrets MUST also live in persistent Tracked Items (`_sys_notes` `core_*`) or confirmed `Facts`/`Lore`.
 > - **`Characters` enforces hard caps of `12` `Developments` and `25` `Facts`**, auto-compacts idle/dead `minor` NPCs via `Compact: True`, and suffers from **Frozen Header staleness** (`One liner`, `Goals`, `Background`, `Location`, and early `"Not yet shown"` `Voice` slots resist overwriting unless explicitly instructed).
 > - **`Key moments` is never pruned by age**, so strict selectivity keeps 200+ turn campaigns crisp.

@@ -1,4 +1,4 @@
-# Infinite Worlds Turn Exporter (`v1.2.2`)
+# Infinite Worlds Turn Exporter (`v1.2.3`)
 
 A lightweight, 1-click browser extension for **Infinite Worlds** that exports the current turn into a clean `.txt` file **and** selectively patches Long Term Memory (LTM) fields from tiny JSON patch files without touching any other fields—great for sharing playtest logs, cleaning legacy LTM nuggets across world updates, or backing up campaigns.
 
@@ -6,6 +6,12 @@ A lightweight, 1-click browser extension for **Infinite Worlds** that exports th
 - **100% Local & Private:** Scoped strictly to Infinite Worlds (`infiniteworlds.app` and `infinite-worlds.enterprise.anvil.app`). Makes zero external network requests, collects zero telemetry, and declares zero extra browser permissions.
 
 ---
+
+## Changes in v1.2.3
+
+- Stops if the displayed turn or narrative changes during capture. Credit Activity must contain the requested turn number. Unmatched costs are omitted with a diagnostic. Different games or rerolls can share a number, so verify the transaction when comparing charges.
+- Preserves already-expanded rows, restores the panels it opened and avoids accepting unrelated dialogs on Stop.
+- Patch preview needs a live memory snapshot. Changing patch text invalidates the preview. Ambiguous operations and conflicting edits are rejected. Partial batches stay open for review. A save request still needs confirmation in IW.
 
 ## Security & Privacy Summary (For Code Reviewers)
 
@@ -69,7 +75,7 @@ Depending on what Infinite Worlds displays for your account/world on that turn, 
 
 - **Player Action** and **Narrative Output** (with character/turn header)
 - **Secret Info** (when visible)
-- **Tracked Items** & **Hidden Tracked Items** (automatically expands collapsed items, strips strikethrough diff noise, and collapses all tracked item rows back down cleanly when finished)
+- **Tracked Items** & **Hidden Tracked Items** (automatically expands collapsed items, strips strikethrough diff noise, and restores prior row expansion when finished)
 - **World Debug Data** *(when available)*: Evaluation, Model Thinking, Active Instructions / triggered KIBs, Triggers, PawScript logs, and Long-Term Memory (compact summary by default, or **full expanded LTM tree** when `+LTM` is checked)
 - **Cost Breakdown** *(when `+Cost` is checked)*: automatically filters Credit Activity to Turns (ignoring `Bonus credits` / credit purchase rows), expands the matching turn row (clicking `Show more` if needed), and captures both `AI model` and full cost breakdown
 
@@ -85,7 +91,7 @@ Use **`⬆ Patch LTM`** to fix stale or legacy Long Term Memory entries across w
 2. Click **`📂 Load .json File`** or paste a lightweight JSON patch directly into the box.
 3. Click **`🔍 Preview Diff Against Live LTM`** — the extension opens World Debug Tools → Long Term Memory (auto-switching to the latest editable memory if needed) and shows a color-coded **`Before → After` / `DELETE`** preview for every matched edit.
 4. Keep **`☑ Save LTM JSON backup first`** checked (on by default) so a timestamped backup JSON is saved automatically before any edit runs.
-5. Click **`✓ Apply & Review (Manual Save)`** to stage every edit in IW's editor and let you review & click IW's own **`Save changes`** button yourself, or **`⚡ Apply & Save Changes`** to stage and save automatically.
+5. Click **`✓ Apply & Review (Manual Save)`** to stage every edit in IW's editor and let you review & click IW's own **`Save changes`** button yourself, or **`⚡ Apply & Save Changes`** to stage and request a save when all edits succeed.
 
 ### Lightweight Patch JSON Format
 

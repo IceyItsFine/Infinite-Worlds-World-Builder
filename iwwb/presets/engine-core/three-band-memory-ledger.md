@@ -3,7 +3,7 @@ id: core-three-band-memory
 name: Three-Band Campaign Ledger & Diegetic World Clock
 tier: base
 genres: [universal]
-solves: Sudden continuity loss across strict 6-turn STM wipes, V12 native Secrets eviction (~18 turns), bloated unsorted notes hitting 10,000 chars, and immersion-breaking raw day counters ("Day 147") leaking into dialogue.
+solves: Sudden continuity loss across 6-turn STM→LTM compressions, V12 native Secrets eviction (~18 turns), bloated unsorted notes hitting 10,000 chars, and immersion-breaking raw day counters ("Day 147") leaking into dialogue.
 when_to_apply: Include in any campaign expected to run beyond 10 turns or track dates, enduring secrets (>18 turns), promises, and multi-day timelines.
 when_to_skip: Skip the diegetic calendar if the world is intentionally timeless or single-scene; keep a lightweight _sys_notes ledger for multi-session continuity and enduring secrets.
 token_cost: Low
@@ -21,7 +21,7 @@ attribution: IWWB Original
 - **Three-Band `_sys_notes` (`dataType: "yaml"`, `visibility: "ai_only_boring"`, `autoUpdate: true`):**
   - `core_*`: Permanent vows, **enduring hidden truths / conspiracies / secret identities** (mandatory because V12 LTM's native `Secrets` bucket evicts secrets after `~15` entries / `~18` turns!), world-altering grants, or active mechanical anomalies (never duplicate Backstory/Rosters).
   - `chronicle_d<day>_<slug>`: Permanent milestone spine; roll the oldest `8–10` milestones into one `chronicle_arc_<N>` key once live milestones exceed `12`.
-  - `recent_t<turn>_<slug>`: Short-term continuity handoffs with a **mandatory `>=10`-turn survival floor** so every handoff bridges across Infinite Worlds' strict **`6`-turn** `STM` wipe with a `4`-turn safety margin; prune in batches once `>=10` turns old.
+  - `recent_t<turn>_<slug>`: Short-term continuity handoffs with a **mandatory `>=10`-turn survival floor** so every handoff safely clears Infinite Worlds' `8–9` turn async `STM`→`LTM` compression window (where `T1–T6` compress after Turn `8`, `T7–T12` after Turn `14`, leaving only the `2` newest turns in `STM`); prune in batches once `>=10` turns old.
 - **Diegetic Calendar + Numeric Engine Clock:**
   - Store `Time passed in days` (`variableName: "time_passed_in_days"`, `dataType: "number"`, `visibility: "ai_only_boring"`, `initialValue: "0"`) for PawScript due-clock math and year/day derivation.
   - Render a clean `whereWhen` header in `outcomeDescription` using a real in-world calendar (`Month Day, Year`), while **explicitly banning internal counters (`"Day 147"`, `"D147"`) from narrative prose and NPC dialogue**.
@@ -41,7 +41,7 @@ Store only the whole number of full calendar days elapsed since Turn 1 (Day 0). 
 - **Type:** `yaml` | **Visibility:** `ai_only_boring` | **Auto-Update:** `true` | **Initial Value:** `_schema_version: 1`
 - **Description (plain prose):**
 ```text
-GM-only three-band continuity ledger keyed by stable snake_case IDs: core_* for permanent vows, secrets, or campaign-defining facts not already stored in other trackers; chronicle_d<day>_<slug> for major campaign milestones (rolling oldest 8-10 milestones into chronicle_arc_<N> when needed); and recent_t<turn>_<slug> for short-term continuity handoffs that must survive at least 10 full turns to bridge Short-Term Memory wipes.
+GM-only three-band continuity ledger keyed by stable snake_case IDs: core_* for permanent vows, secrets, or campaign-defining facts not already stored in other trackers; chronicle_d<day>_<slug> for major campaign milestones (rolling oldest 8-10 milestones into chronicle_arc_<N> when needed); and recent_t<turn>_<slug> for short-term continuity handoffs that must survive at least 10 full turns to bridge Short-Term Memory compression into Long-Term Memory.
 ```
 - **Update Instructions (plain prose with live watchdogs):**
 ```text

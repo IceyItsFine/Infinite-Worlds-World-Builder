@@ -1,6 +1,6 @@
 # Infinite Worlds Per-Turn Credit Cost Estimation Model (`schemaVersion: 2.6`)
 
-> **IMPORTANT — ESTIMATE ONLY:** Infinite Worlds bills dynamically by exact token count, AI model provider pricing, reasoning/thinking length, active Keyword Instruction Blocks (`KIBs`), Short-Term Memory (`STM`) cycle position (`T1`–`T6`), Long-Term Memory (`LTM`) retrieval, and generated images. **Platform credit rates and model mappings can change at any time.** Treat all numbers from this model (and from `tools/validate_iw_json.py` / `.ps1`) as **rough planning estimates (`±15–25%` on typical turns; complex turns can spike `2×+`)**, never a guaranteed price quote.
+> **IMPORTANT — ESTIMATE ONLY:** Infinite Worlds bills dynamically by exact token count, AI model provider pricing, reasoning/thinking length, active Keyword Instruction Blocks (`KIBs`), Short-Term Memory (`STM`) cycle position (`2–7` prior turns in steady state, up to `8–9` on fast play before async LTM lands), Long-Term Memory (`LTM`) retrieval, and generated images. **Platform credit rates and model mappings can change at any time.** Treat all numbers from this model (and from `tools/validate_iw_json.py` / `.ps1`) as **rough planning estimates (`±15–25%` on typical turns; complex turns can spike `2×+`)**, never a guaranteed price quote.
 
 ---
 
@@ -36,7 +36,7 @@ Running `tools/validate_iw_json.py` or `tools/validate_iw_json.ps1` automaticall
 
 1. Measures exact expression-stripped character counts of Always-On instructions (`InstChars`), AI-visible tracker schemas (`StaticTiChars`), and total `loreBookEntries[]` (`AvgKibChars ≈ min(10,000, 18% × total KIB chars)`).
 2. Projects live runtime tracker growth across two campaign phases:
-   - **Early (`T2–10`):** `~850` chars per YAML registry + `~220` chars per scalar/text tracker, light `STM`, `0` `LTM`.
+   - **Early (`T2–10`):** `~850` chars per YAML registry + `~220` chars per scalar/text tracker, light `STM`, `0` `LTM` through `T8` (first async summary lands on `T9`).
    - **Mature (`T50+`):** `~3,800` chars per YAML registry + `~300` chars per scalar/text tracker, mid-cycle `STM` average, and steady-state V12 `LTM` (`~19%` selective retrieval plateau).
 3. Adds complexity-scaled output estimates (`Light` / `Medium` / `Heavy`), applies a **`+75` cr** non-YAML rewrite penalty if a world uses `>=8` AI trackers without YAML, and outputs four scenarios (**Early Routine**, **Mature Routine**, **Mature Combat/Active**, and **Heavy Spike**) for both **`Caracal 2`** and **`Massive Cat Thinking`**.
 
