@@ -89,3 +89,43 @@ try($opening_action.trim(), "") != "" and not try($opening_action.starts_with("[
   }
 }
 ```
+
+## Trigger 4 (Optional): `Turn-0 Setup Wizard — Present Choice & Request Input`
+- **Flags:** `triggerOnStartOfGame: true`, `triggerMidGame: false`, `canTriggerMoreThanOnce: false`, `triggerConditions: []`
+- **Choice Effect (`effectPresentChoice`):** Always use camelCase `targetTrackedItemId` (not `trackedItemID`), enum `"valueDelimiter": "newline"` (never literal `", "` or an invented `"delimiter"` key), `"updateMode": "replace"`, `"path": ""`, and explicit `"minSelections": null` / `"maxSelections": null` for `"selectionMode": "single"` so editor Save validation passes cleanly:
+
+```json
+{
+  "id": "eff_choose_mode",
+  "type": "effectPresentChoice",
+  "data": {
+    "message": "Choose your campaign difficulty mode:",
+    "choices": "Story Mode\nStandard Mode\nHardcore Mode",
+    "valueDelimiter": "newline",
+    "selectionMode": "single",
+    "minSelections": null,
+    "maxSelections": null,
+    "updateMode": "replace",
+    "targetTrackedItemId": "ti_setup_mode",
+    "path": ""
+  }
+}
+```
+
+- **Free-Text Prompt Effect (`effectRequestInput`):**
+
+```json
+{
+  "id": "eff_optional_title",
+  "type": "effectRequestInput",
+  "data": {
+    "requestText": "Optional — enter a custom starting title or leave blank for default:",
+    "inputMode": "single",
+    "requiresInput": false,
+    "targetTrackedItemId": "ti_setup_custom_title",
+    "path": ""
+  }
+}
+```
+
+> **Auto-Compiled Native 9-Char IDs:** You can use readable source aliases like `ti_opening_action` or `ti_setup_mode` (or tracker display names) inside `world/src/` — `tools/build_iw_json` automatically converts every non-native tracker ID into a deterministic **9-char alphanumeric ID** (`^[A-Za-z0-9]{9}$`) and rewrites all character & trigger references so Infinite Worlds preserves 100% of trigger bindings on blank-world import with zero manual dropdown clicks. Never hand-ship underscore or >9-char `trackedItems[].id` values in final JSON (`tools/validate_iw_json` blocks them with `[TRACKER-ID]`).

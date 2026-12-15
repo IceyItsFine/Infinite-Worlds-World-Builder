@@ -33,7 +33,7 @@
 
 ## 2. `trackedItems[]` (`15` Keys)
 
-- `id` (unique short ID string — referenced by triggers & `possibleCharacters[].initialTrackedItemValues[].id`)
+- `id` (unique **7–9 character alphanumeric** IW-native ID such as `k5AXALFAw`, referenced by triggers & `possibleCharacters[].initialTrackedItemValues[].id` — **never** ship underscore or >9-char IDs like `ti_opening_action` in final JSON, because IW regenerates non-native IDs on blank-world import without remapping triggers; `tools/build_iw_json` auto-converts friendly source aliases into deterministic 9-char base62 IDs and rewrites all character & trigger references automatically)
 - `name` (display label — **never start with `True`, `False`, or `Null`**)
 - `variableName` (PawScript handle `$variableName` — snake_case, unique)
 - `dataType` (`"text" | "number" | "yaml"`)
@@ -63,6 +63,9 @@
   - `effectChangeFirstAction` (`data`: text / `<<...>>`, requires `triggerOnStartOfGame: true`)
   - `effectModifyTrackedItemDetails`: requires top-level `trackedItemID` AND a `data` object containing **all 11 keys** (`trackedItemID`, `name`, `description`, `updateInstructions`, `autoUpdate`, `visibility`, `overrideName`, `overrideDescription`, `overrideUpdateInstructions`, `overrideAutoUpdate`, `overrideVisibility`)—omitting any key triggers `KeyError: overrideName` on editor Save! (`tools/build_iw_json` auto-fills missing defaults automatically.)
   - `effectModifyInstructionBlock`: `data` object `{"id": "<instructionBlocks[].id>", "content": "..."}`
+  - `effectPresentChoice` (*Present choice to player*): `data` object requiring `message` (string), `choices` (string separated by `valueDelimiter`), `valueDelimiter` (`"newline"` — enum name, NEVER literal `", "` or `"\n"` and NEVER an invented `"delimiter"` key), `selectionMode` (`"single"` or `"multiple"`), `updateMode` (`"replace"`), and `targetTrackedItemId` (exact `trackedItems[].id` — note camelCase `Id`), plus standard export fields `minSelections` (`null` for `"single"` — never set `1` on single-select), `maxSelections` (`null` for `"single"`), and `path` (`""` for plain text items or YAML path). (`tools/build_iw_json` auto-normalizes `.json` triggers.)
+  - `effectRequestInput` (*Request player input*): `data` object with `requestText` (string), `inputMode` (`"single"` or `"multi"`), `requiresInput` (`true` or `false`), `targetTrackedItemId` (exact `trackedItems[].id` — note camelCase `Id`), and `path` (`""` for plain text items or YAML path).
+- **Native 7–9 Char Alphanumeric Tracked-Item ID Rule:** On blank-world JSON import (**Misc advanced features → Show raw JSON → Import JSON**), Infinite Worlds preserves `^[A-Za-z0-9]{7,9}$` `trackedItems[].id` values verbatim, but regenerates non-native IDs (e.g., `ti_setup_mode`) without remapping `triggerEvents[]` (leaving trigger dropdowns at `<Invalid value>`). Compiling through `tools/build_iw_json` automatically generates IW-native 9-char base62 IDs and remaps every character & trigger reference (`effectPresentChoice`, `effectRequestInput`, `effectModifyTrackedItemDetails`, `effectSetTrackedItemValue`, `triggerOnTrackedItem`) with zero manual re-binding required.
 
 ---
 

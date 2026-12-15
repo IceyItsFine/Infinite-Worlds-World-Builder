@@ -35,6 +35,7 @@ MD_BULLET_RE = re.compile(r"(?m)^\s*[-*]\s+\S")
 REMOVE_CALL_RE = re.compile(r"\.where\([^)]*\)\.remove\(\)")
 SET_TEMP_RE = re.compile(r"^\s*set\s+\$([a-zA-Z_][a-zA-Z0-9_]*)\s*=", re.IGNORECASE)
 BARE_ASSIGN_RE = re.compile(r"^\s*\$([a-zA-Z_][a-zA-Z0-9_]*)\s*=(?!=)")
+IW_TRACKER_ID_RE = re.compile(r"^[A-Za-z0-9]{7,9}$")
 
 
 def strip_pawscript(text: str) -> str:
@@ -199,6 +200,12 @@ def validate_world(data: dict[str, Any]) -> tuple[list[str], list[str], dict[str
             errors.append(f"[TRACKER] Duplicate tracked item id {tid!r} on {name!r}.")
         else:
             ti_by_id[tid] = ti
+            if not IW_TRACKER_ID_RE.match(tid):
+                errors.append(
+                    f"[TRACKER-ID] Tracked item {name!r} uses non-native id {tid!r} (must be 7-9 alphanumeric chars "
+                    f"like 'k5AXALFAw'). Infinite Worlds regenerates non-native tracker IDs on blank-world import without "
+                    f"remapping triggers — recompile via `tools/build_iw_json` to auto-generate IW-native 9-char IDs."
+                )
 
         if var_name:
             if var_name in ti_var_names:
@@ -293,8 +300,24 @@ def validate_world(data: dict[str, Any]) -> tuple[list[str], list[str], dict[str
         ("firstInput", str(data.get("firstInput") or "")),
         ("objective", str(data.get("objective") or "")),
     ]
+    rebind_items: list[tuple[str, str, str]] = []
+
+    def _collect_cond_rebinds(tname_cur: str, cond_list: list[Any]) -> None:
+        for c in cond_list or []:
+            if not isinstance(c, dict):
+                continue
+            if c.get("category") == "logic" and isinstance(c.get("data"), list):
+                _collect_cond_rebinds(tname_cur, c["data"])
+                continue
+            if str(c.get("type", "")) == "triggerOnTrackedItem":
+                cdata_c = c.get("data")
+                tid_c = str(c.get("trackedItemID") or (cdata_c.get("trackedItemID") if isinstance(cdata_c, dict) else "") or "")
+                tlabel = str(ti_by_id[tid_c].get("name", tid_c)) if tid_c in ti_by_id else (tid_c or "<unknown>")
+                rebind_items.append((tname_cur, "triggerOnTrackedItem", tlabel))
+
     for trig in triggers:
         tname = str(trig.get("name", trig.get("id", "unnamed")))
+        _collect_cond_rebinds(tname, trig.get("triggerConditions") or [])
         for cond in trig.get("triggerConditions") or []:
             ctype = str(cond.get("type", ""))
             cdata = cond.get("data")
@@ -344,6 +367,12 @@ def validate_world(data: dict[str, Any]) -> tuple[list[str], list[str], dict[str
                 tid = str(eff.get("trackedItemID") or (edata.get("trackedItemID") if isinstance(edata, dict) else ""))
                 if tid and tid not in ti_by_id:
                     errors.append(f"[ID-JOIN] Trigger {tname!r} effectModifyTrackedItemDetails references missing trackedItemID {tid!r}.")
+                rebind_items.append((tname, "effectModifyTrackedItemDetails", str(ti_by_id[tid].get("name", tid)) if tid in ti_by_id else (tid or "<unknown>")))
+            elif etype == "effectSetTrackedItemValue":
+                tid = str(eff.get("trackedItemID") or (edata.get("trackedItemID") if isinstance(edata, dict) else ""))
+                if tid and tid not in ti_by_id:
+                    errors.append(f"[ID-JOIN] Trigger {tname!r} effectSetTrackedItemValue references missing trackedItemID {tid!r}.")
+                rebind_items.append((tname, "effectSetTrackedItemValue", str(ti_by_id[tid].get("name", tid)) if tid in ti_by_id else (tid or "<unknown>")))
             elif etype == "effectModifyInstructionBlock":
                 if not isinstance(edata, dict):
                     errors.append(f"[SCHEMA-TYPE] Trigger {tname!r} effectModifyInstructionBlock `data` must be a JSON object.")
@@ -355,6 +384,92 @@ def validate_world(data: dict[str, Any]) -> tuple[list[str], list[str], dict[str
                         errors.append(f"[ID-JOIN] Trigger {tname!r} effectModifyInstructionBlock references missing block id {bid!r}.")
                     if "content" not in edata:
                         errors.append(f"[SCHEMA-TYPE] Trigger {tname!r} effectModifyInstructionBlock `data` is missing `content`.")
+            elif etype == "effectPresentChoice":
+                if not isinstance(edata, dict):
+                    errors.append(f"[SCHEMA-TYPE] Trigger {tname!r} effectPresentChoice `data` must be a JSON object.")
+                else:
+                    req_choice_keys = (
+                        "message",
+                        "choices",
+                        "valueDelimiter",
+                        "selectionMode",
+                        "updateMode",
+                        "targetTrackedItemId",
+                    )
+                    missing_ch = [k for k in req_choice_keys if k not in edata]
+                    if missing_ch:
+                        errors.append(
+                            f"[SCHEMA-TYPE] Trigger {tname!r} effectPresentChoice `data` is missing required key(s): "
+                            f"{', '.join(missing_ch)} (IW editor Save rejects incomplete effectPresentChoice triggers)."
+                        )
+                    if "delimiter" in edata:
+                        errors.append(
+                            f"[SCHEMA-TYPE] Trigger {tname!r} effectPresentChoice `data` uses invalid key `delimiter`; "
+                            f"remove `delimiter` and set `valueDelimiter` to an enum name like 'newline'."
+                        )
+                    if "trackedItemID" in edata and "targetTrackedItemId" not in edata:
+                        errors.append(
+                            f"[SCHEMA-TYPE] Trigger {tname!r} effectPresentChoice `data` uses `trackedItemID`; "
+                            f"IW expects camelCase `targetTrackedItemId`."
+                        )
+                    vdelim = edata.get("valueDelimiter")
+                    if "valueDelimiter" in edata:
+                        if not isinstance(vdelim, str) or vdelim not in {"newline", "comma", "semicolon", "space", "tab"}:
+                            errors.append(
+                                f"[SCHEMA-VALUE] Trigger {tname!r} effectPresentChoice `valueDelimiter` is {vdelim!r}; "
+                                f"expected an enum name such as 'newline' (not literal punctuation like ', ')."
+                            )
+                    smode = edata.get("selectionMode")
+                    if "selectionMode" in edata:
+                        if smode not in {"single", "multi", "multiple"}:
+                            errors.append(
+                                f"[SCHEMA-VALUE] Trigger {tname!r} effectPresentChoice `selectionMode` is {smode!r}; "
+                                f"expected 'single' or 'multiple'."
+                            )
+                        elif smode == "single":
+                            if edata.get("minSelections") is not None or edata.get("maxSelections") is not None:
+                                errors.append(
+                                    f"[SCHEMA-VALUE] Trigger {tname!r} effectPresentChoice has `selectionMode: 'single'` "
+                                    f"with non-null `minSelections`/`maxSelections`; set both to `null`."
+                                )
+                    if "updateMode" in edata and (not isinstance(edata.get("updateMode"), str) or not str(edata.get("updateMode")).strip()):
+                        errors.append(f"[SCHEMA-VALUE] Trigger {tname!r} effectPresentChoice `updateMode` must be a non-empty string (e.g. 'replace').")
+                    if "choices" in edata and (not isinstance(edata.get("choices"), str) or not str(edata.get("choices")).strip()):
+                        errors.append(f"[SCHEMA-VALUE] Trigger {tname!r} effectPresentChoice `choices` must be a non-empty string.")
+                    if "path" in edata and not isinstance(edata.get("path"), str):
+                        errors.append(f"[SCHEMA-TYPE] Trigger {tname!r} effectPresentChoice `path` must be a string (e.g. '').")
+                    tid = str(edata.get("targetTrackedItemId") or "")
+                    if tid and tid not in ti_by_id:
+                        errors.append(f"[ID-JOIN] Trigger {tname!r} effectPresentChoice references missing targetTrackedItemId {tid!r}.")
+                    rebind_items.append((tname, "effectPresentChoice", str(ti_by_id[tid].get("name", tid)) if tid in ti_by_id else (tid or "<unknown>")))
+            elif etype == "effectRequestInput":
+                if not isinstance(edata, dict):
+                    errors.append(f"[SCHEMA-TYPE] Trigger {tname!r} effectRequestInput `data` must be a JSON object.")
+                else:
+                    req_inp_keys = ("requestText", "inputMode", "requiresInput", "targetTrackedItemId")
+                    missing_inp = [k for k in req_inp_keys if k not in edata]
+                    if missing_inp:
+                        errors.append(
+                            f"[SCHEMA-TYPE] Trigger {tname!r} effectRequestInput `data` is missing required key(s): "
+                            f"{', '.join(missing_inp)}."
+                        )
+                    if "trackedItemID" in edata and "targetTrackedItemId" not in edata:
+                        errors.append(
+                            f"[SCHEMA-TYPE] Trigger {tname!r} effectRequestInput `data` uses `trackedItemID`; "
+                            f"IW expects camelCase `targetTrackedItemId`."
+                        )
+                    if "inputMode" in edata and edata.get("inputMode") not in {"single", "multi"}:
+                        errors.append(
+                            f"[SCHEMA-VALUE] Trigger {tname!r} effectRequestInput `inputMode` is {edata.get('inputMode')!r}; expected 'single' or 'multi'."
+                        )
+                    if "requiresInput" in edata and not isinstance(edata.get("requiresInput"), bool):
+                        errors.append(f"[SCHEMA-TYPE] Trigger {tname!r} effectRequestInput `requiresInput` must be boolean (true/false).")
+                    if "path" in edata and not isinstance(edata.get("path"), str):
+                        errors.append(f"[SCHEMA-TYPE] Trigger {tname!r} effectRequestInput `path` must be a string (e.g. '').")
+                    tid = str(edata.get("targetTrackedItemId") or "")
+                    if tid and tid not in ti_by_id:
+                        errors.append(f"[ID-JOIN] Trigger {tname!r} effectRequestInput references missing targetTrackedItemId {tid!r}.")
+                    rebind_items.append((tname, "effectRequestInput", str(ti_by_id[tid].get("name", tid)) if tid in ti_by_id else (tid or "<unknown>")))
 
     # --- 5. KIB (loreBookEntries) Hygiene & Collision Linting ---
     secret_headers = "\n".join(re.findall(r"(?m)^([A-Za-z0-9 &/_-]+):", secret_info_text))
@@ -452,6 +567,7 @@ def validate_world(data: dict[str, Any]) -> tuple[list[str], list[str], dict[str
         "inst_chars_noexpr": inst_chars_noexpr,
         "ti_static_chars_noexpr": ti_static_chars_noexpr,
         "avg_kib_chars": avg_kib_chars,
+        "rebind_items": rebind_items,
     }
     stats["baseline_total_wc_noexpr"] = (
         stats["always_on_words_noexpr"]
@@ -605,6 +721,18 @@ def main() -> int:
         print("\n--- WARNINGS (Review Before Import) ---")
         for w in warnings:
             print(f"  [WARN] {w}")
+    rebinds = stats.get("rebind_items") or []
+    has_non_native_tid = any(e.startswith("[TRACKER-ID]") for e in errors)
+    if rebinds and has_non_native_tid:
+        print("\n--- Post-Import Trigger Re-Bind Checklist (Only If Importing Without 9-Char Native IDs) ---")
+        print(
+            "  NOTE: Recompile with `tools/build_iw_json` (9-char base62 IDs) to avoid manual re-binding."
+        )
+        print(
+            "  If you import as-is, IW will regenerate tracker IDs and you must re-pick these dropdown(s) once:"
+        )
+        for tr_n, kind, target_n in rebinds:
+            print(f"  [ ] Trigger {tr_n!r} -> {kind} -> Target: {target_n!r}")
 
     return 1 if errors else 0
 

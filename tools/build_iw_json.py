@@ -94,10 +94,28 @@ DEFAULT_ROOT: dict[str, Any] = {
 }
 
 SECTION_RE = re.compile(r"^===([^=\r\n]+)===\s*$")
+IW_TRACKER_ID_RE = re.compile(r"^[A-Za-z0-9]{7,9}$")
+BASE62_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 
 def stable_id(seed: str, length: int = 8) -> str:
     return hashlib.sha1(seed.encode("utf-8")).hexdigest()[:length]
+
+
+def iw_native_id(seed: str, length: int = 9) -> str:
+    """Deterministic 9-char mixed-case base62 ID matching Infinite Worlds' native tracker ID format.
+
+    Infinite Worlds preserves ^[A-Za-z0-9]{7,9}$ trackedItems[].id verbatim on blank-world JSON import,
+    whereas longer or underscore-containing IDs (e.g. `ti_setup_mode`) get regenerated without remapping
+    triggerEvents[] references.
+    """
+    digest = hashlib.sha1(seed.encode("utf-8")).digest()
+    n = int.from_bytes(digest[:8], "big")
+    chars: list[str] = []
+    for _ in range(length):
+        chars.append(BASE62_ALPHABET[n % 62])
+        n //= 62
+    return "".join(chars)
 
 
 def slug_var(name: str) -> str:
@@ -288,7 +306,11 @@ def build_world(src_dir: pathlib.Path) -> dict[str, Any]:
                 },
             )
             name = hdr.get("name", p.stem)
-            tid = hdr.get("id") or stable_id(f"ti:{p.name}:{name}")
+            raw_tid = hdr.get("id", "").strip()
+            if raw_tid and IW_TRACKER_ID_RE.match(raw_tid):
+                tid = raw_tid
+            else:
+                tid = iw_native_id(f"ti:{raw_tid or p.name}:{name}", 9)
             vname = hdr.get("variableName") or slug_var(name)
             drift_raw = hdr.get("driftAcknowledgedForName", "")
             drift_val = None if drift_raw in {"", "null", "None"} else drift_raw
@@ -312,6 +334,8 @@ def build_world(src_dir: pathlib.Path) -> dict[str, Any]:
             tis.append(ti)
             ti_by_name[name] = ti
             ti_by_id[tid] = ti
+            if raw_tid and raw_tid != tid:
+                ti_by_id[raw_tid] = ti
     if tis or ti_dir.exists():
         world["trackedItems"] = tis
 
@@ -399,6 +423,25 @@ def build_world(src_dir: pathlib.Path) -> dict[str, Any]:
         for p in tr_files:
             if p.suffix.lower() == ".json":
                 tr_loaded = json.loads(p.read_text(encoding="utf-8-sig"))
+
+                def _remap_conds(cond_list: list[Any]) -> None:
+                    for c in cond_list or []:
+                        if not isinstance(c, dict):
+                            continue
+                        if c.get("category") == "logic" and isinstance(c.get("data"), list):
+                            _remap_conds(c["data"])
+                            continue
+                        if c.get("type") == "triggerOnTrackedItem":
+                            cd = c.get("data")
+                            raw_cid = str(c.get("trackedItemID") or (cd.get("trackedItemID") if isinstance(cd, dict) else "") or "").strip()
+                            mti = ti_by_id.get(raw_cid) or ti_by_name.get(raw_cid)
+                            if mti:
+                                if "trackedItemID" in c:
+                                    c["trackedItemID"] = mti["id"]
+                                if isinstance(cd, dict) and "trackedItemID" in cd:
+                                    cd["trackedItemID"] = mti["id"]
+
+                _remap_conds(tr_loaded.get("triggerConditions") or [])
                 for eff in tr_loaded.get("triggerEffects") or []:
                     if isinstance(eff, dict) and eff.get("type") == "effectModifyTrackedItemDetails":
                         edata = eff.get("data")
@@ -427,6 +470,61 @@ def build_world(src_dir: pathlib.Path) -> dict[str, Any]:
                         for dk, dv in defaults.items():
                             if dk not in edata:
                                 edata[dk] = dv
+                    elif isinstance(eff, dict) and eff.get("type") == "effectPresentChoice":
+                        edata = eff.get("data")
+                        if not isinstance(edata, dict):
+                            edata = {}
+                            eff["data"] = edata
+                        raw_tid = str(edata.get("targetTrackedItemId") or edata.get("trackedItemID") or "").strip()
+                        matched_ti = ti_by_id.get(raw_tid) or ti_by_name.get(raw_tid)
+                        resolved_tid = matched_ti["id"] if matched_ti else raw_tid
+                        if resolved_tid:
+                            edata["targetTrackedItemId"] = resolved_tid
+                        edata.pop("trackedItemID", None)
+                        bogus_delim = edata.pop("delimiter", None)
+                        valid_delims = {"newline", "comma", "semicolon", "space", "tab"}
+                        cur_vdelim = edata.get("valueDelimiter")
+                        if not isinstance(cur_vdelim, str) or cur_vdelim not in valid_delims:
+                            if isinstance(bogus_delim, str) and bogus_delim in valid_delims:
+                                edata["valueDelimiter"] = bogus_delim
+                            else:
+                                edata["valueDelimiter"] = "newline"
+                        if edata.get("selectionMode") not in {"single", "multi", "multiple"}:
+                            edata["selectionMode"] = "single"
+                        if edata["selectionMode"] == "single":
+                            edata["minSelections"] = None
+                            edata["maxSelections"] = None
+                        else:
+                            edata.setdefault("minSelections", None)
+                            edata.setdefault("maxSelections", None)
+                        if not isinstance(edata.get("updateMode"), str) or not str(edata.get("updateMode")).strip():
+                            edata["updateMode"] = "replace"
+                        edata.setdefault("path", "")
+                    elif isinstance(eff, dict) and eff.get("type") == "effectRequestInput":
+                        edata = eff.get("data")
+                        if not isinstance(edata, dict):
+                            edata = {}
+                            eff["data"] = edata
+                        raw_tid = str(edata.get("targetTrackedItemId") or edata.get("trackedItemID") or "").strip()
+                        matched_ti = ti_by_id.get(raw_tid) or ti_by_name.get(raw_tid)
+                        resolved_tid = matched_ti["id"] if matched_ti else raw_tid
+                        if resolved_tid:
+                            edata["targetTrackedItemId"] = resolved_tid
+                        edata.pop("trackedItemID", None)
+                        if edata.get("inputMode") not in {"single", "multi"}:
+                            edata["inputMode"] = "single"
+                        if not isinstance(edata.get("requiresInput"), bool):
+                            edata["requiresInput"] = True
+                        edata.setdefault("path", "")
+                    elif isinstance(eff, dict) and eff.get("type") == "effectSetTrackedItemValue":
+                        edata = eff.get("data")
+                        raw_tid = str(eff.get("trackedItemID") or (edata.get("trackedItemID") if isinstance(edata, dict) else "") or "").strip()
+                        matched_ti = ti_by_id.get(raw_tid) or ti_by_name.get(raw_tid)
+                        if matched_ti:
+                            if "trackedItemID" in eff:
+                                eff["trackedItemID"] = matched_ti["id"]
+                            if isinstance(edata, dict) and "trackedItemID" in edata:
+                                edata["trackedItemID"] = matched_ti["id"]
                 trigs.append(tr_loaded)
                 continue
             hdr, secs = parse_section_file(p, allowed_sections={"script", "data"})

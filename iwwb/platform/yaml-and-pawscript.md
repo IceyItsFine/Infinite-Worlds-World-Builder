@@ -50,7 +50,7 @@
 - **Quoting:** Alternate `'...'` and `"..."`. Backslash quote escaping (`\"`) is **not supported**. Inside `.format_each(...)`, the template must be one literal string (no `&` outside `{if(...)}`).
 - **Infix vs. Dot-Methods:**
   - Inside `.where(...)`, `.any(...)`, `.every(...)`, `.none(...)`: use **infix** operators (`tags contains "Unique"`).
-  - In standalone expressions or script `if` statements: use case-sensitive **dot-methods** (`$backstory.starts_with("[TEMPLATE")`, `.ends_with(...)`, `.contains(...)`).
+  - In standalone expressions or script `if` statements: use case-sensitive **dot-methods**: `.starts_with(text)` / `.ends_with(text)` on **Strings**, and `.contains(key)` on **Maps/Collections** (`.contains(...)` is NOT a String method—use `.starts_with(...)`, `.ends_with(...)`, or exact `=` on Text values).
 - **Turn Number:** Use **`$game.turn_number`** (`1` on opening turn).
 - **Guarded `.remove()`:** Wrap `$map.where(...).remove()` in `if try($map.where(...).count(), 0) > 0` to suppress World Debug notices when 0 entries match.
 - **`try(expr, fallback)`:** Catches runtime errors only—invalid function/method names still fail at parse time.

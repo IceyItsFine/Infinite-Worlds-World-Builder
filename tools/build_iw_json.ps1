@@ -27,6 +27,22 @@ function Get-StableId([string]$Seed, [int]$Len = 8) {
     return ([BitConverter]::ToString($bytes).Replace('-','').ToLowerInvariant()).Substring(0, $Len)
 }
 
+function Get-IwNativeId([string]$Seed, [int]$Len = 9) {
+    $alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+    $sha = [System.Security.Cryptography.SHA1]::Create()
+    $bytes = $sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($Seed))
+    $sha.Dispose()
+    $rev = [byte[]]@($bytes[7], $bytes[6], $bytes[5], $bytes[4], $bytes[3], $bytes[2], $bytes[1], $bytes[0])
+    [uint64]$n = [BitConverter]::ToUInt64($rev, 0)
+    $sb = New-Object System.Text.StringBuilder
+    for ($i = 0; $i -lt $Len; $i++) {
+        $rem = [int]($n % [uint64]62)
+        [void]$sb.Append($alphabet[$rem])
+        $n = [uint64](($n - [uint64]$rem) / [uint64]62)
+    }
+    return $sb.ToString()
+}
+
 function Get-SlugVar([string]$Name) {
     $s = ([regex]::Replace($Name.Trim().ToLowerInvariant(), '[^a-z0-9]+', '_')).Trim('_')
     if ([string]::IsNullOrEmpty($s)) { return 'item' }
@@ -278,7 +294,13 @@ if (Test-Path -LiteralPath $tiDir) {
         $h = $parsed.Headers
         $s = $parsed.Sections
         $name = if ($h['name']) { $h['name'] } else { $f.BaseName }
-        $tid = if ($h['id']) { $h['id'] } else { Get-StableId "ti:$($f.Name):$name" }
+        $rawTid = if ($h['id']) { $h['id'].Trim() } else { '' }
+        $tid = if ($rawTid -and ($rawTid -cmatch '^[A-Za-z0-9]{7,9}$')) {
+            $rawTid
+        } else {
+            $seedKey = if ($rawTid) { $rawTid } else { $f.Name }
+            Get-IwNativeId "ti:${seedKey}:${name}" 9
+        }
         $vname = if ($h['variableName']) { $h['variableName'] } else { Get-SlugVar $name }
         $driftRaw = $h['driftAcknowledgedForName']
         $driftVal = if ([string]::IsNullOrEmpty($driftRaw) -or $driftRaw -in @('null','None')) { $null } else { $driftRaw }
@@ -303,6 +325,9 @@ if (Test-Path -LiteralPath $tiDir) {
         $tis.Add($tiObj)
         $tiByName[$name] = $tiObj
         $tiById[$tid] = $tiObj
+        if ($rawTid -and ($rawTid -ne $tid)) {
+            $tiById[$rawTid] = $tiObj
+        }
         $idx++
     }
     $world['trackedItems'] = $tis.ToArray()
@@ -406,6 +431,26 @@ if (Test-Path -LiteralPath $trDir) {
     foreach ($f in $tfiles) {
         if ($f.Extension.ToLowerInvariant() -eq '.json') {
             $trLoaded = ([System.IO.File]::ReadAllText($f.FullName, [System.Text.Encoding]::UTF8) | ConvertFrom-Json)
+            function Remap-CondIds($CondList) {
+                foreach ($c in @($CondList)) {
+                    if ($null -eq $c) { continue }
+                    if ([string]$c.category -eq 'logic' -and $null -ne $c.data) {
+                        Remap-CondIds $c.data
+                        continue
+                    }
+                    if ([string]$c.type -eq 'triggerOnTrackedItem') {
+                        $rawCid = if ($c.trackedItemID) { [string]$c.trackedItemID } elseif ($c.data -and $c.data.trackedItemID) { [string]$c.data.trackedItemID } else { '' }
+                        $mti = $null
+                        if ($rawCid -and $tiById.ContainsKey($rawCid)) { $mti = $tiById[$rawCid] }
+                        elseif ($rawCid -and $tiByName.ContainsKey($rawCid)) { $mti = $tiByName[$rawCid] }
+                        if ($null -ne $mti) {
+                            if ('trackedItemID' -in @($c.PSObject.Properties.Name)) { $c | Add-Member -NotePropertyName trackedItemID -NotePropertyValue ([string]$mti.id) -Force }
+                            if (($c.data -is [PSCustomObject]) -and ('trackedItemID' -in @($c.data.PSObject.Properties.Name))) { $c.data | Add-Member -NotePropertyName trackedItemID -NotePropertyValue ([string]$mti.id) -Force }
+                        }
+                    }
+                }
+            }
+            Remap-CondIds $trLoaded.triggerConditions
             foreach ($eff in @($trLoaded.triggerEffects)) {
                 if ($null -ne $eff -and [string]$eff.type -eq 'effectModifyTrackedItemDetails') {
                     if ($null -eq $eff.data -or -not ($eff.data -is [PSCustomObject])) {
@@ -438,6 +483,84 @@ if (Test-Path -LiteralPath $trDir) {
                         if ($dk -notin $existingNames) {
                             $eff.data | Add-Member -NotePropertyName $dk -NotePropertyValue $mtidDefaults[$dk] -Force
                         }
+                    }
+                } elseif ($null -ne $eff -and [string]$eff.type -eq 'effectPresentChoice') {
+                    if ($null -eq $eff.data -or -not ($eff.data -is [PSCustomObject])) {
+                        $eff | Add-Member -NotePropertyName data -NotePropertyValue ([PSCustomObject]@{}) -Force
+                    }
+                    $pNames = @($eff.data.PSObject.Properties.Name)
+                    $rawTid = if (('targetTrackedItemId' -in $pNames) -and $eff.data.targetTrackedItemId) { [string]$eff.data.targetTrackedItemId } elseif (('trackedItemID' -in $pNames) -and $eff.data.trackedItemID) { [string]$eff.data.trackedItemID } else { '' }
+                    $matchedTi = $null
+                    if ($rawTid -and $tiById.ContainsKey($rawTid)) { $matchedTi = $tiById[$rawTid] }
+                    elseif ($rawTid -and $tiByName.ContainsKey($rawTid)) { $matchedTi = $tiByName[$rawTid] }
+                    $resolvedTid = if ($null -ne $matchedTi) { [string]$matchedTi.id } else { $rawTid }
+                    if ($resolvedTid) {
+                        $eff.data | Add-Member -NotePropertyName targetTrackedItemId -NotePropertyValue $resolvedTid -Force
+                    }
+                    if ('trackedItemID' -in $pNames) { $eff.data.PSObject.Properties.Remove('trackedItemID') }
+                    $bogusDelim = $null
+                    if ('delimiter' -in $pNames) {
+                        $bogusDelim = $eff.data.delimiter
+                        $eff.data.PSObject.Properties.Remove('delimiter')
+                    }
+                    $validDelims = @('newline','comma','semicolon','space','tab')
+                    $curVd = if ('valueDelimiter' -in @($eff.data.PSObject.Properties.Name)) { $eff.data.valueDelimiter } else { $null }
+                    if (-not ($curVd -is [string]) -or ($curVd -notin $validDelims)) {
+                        $chosenVd = if (($bogusDelim -is [string]) -and ($bogusDelim -in $validDelims)) { $bogusDelim } else { 'newline' }
+                        $eff.data | Add-Member -NotePropertyName valueDelimiter -NotePropertyValue $chosenVd -Force
+                    }
+                    $curSm = if ('selectionMode' -in @($eff.data.PSObject.Properties.Name)) { $eff.data.selectionMode } else { $null }
+                    if ($curSm -notin @('single','multi','multiple')) {
+                        $curSm = 'single'
+                        $eff.data | Add-Member -NotePropertyName selectionMode -NotePropertyValue 'single' -Force
+                    }
+                    if ($curSm -eq 'single') {
+                        $eff.data | Add-Member -NotePropertyName minSelections -NotePropertyValue $null -Force
+                        $eff.data | Add-Member -NotePropertyName maxSelections -NotePropertyValue $null -Force
+                    } else {
+                        if ('minSelections' -notin @($eff.data.PSObject.Properties.Name)) { $eff.data | Add-Member -NotePropertyName minSelections -NotePropertyValue $null -Force }
+                        if ('maxSelections' -notin @($eff.data.PSObject.Properties.Name)) { $eff.data | Add-Member -NotePropertyName maxSelections -NotePropertyValue $null -Force }
+                    }
+                    $curUm = if ('updateMode' -in @($eff.data.PSObject.Properties.Name)) { $eff.data.updateMode } else { $null }
+                    if (-not ($curUm -is [string]) -or [string]::IsNullOrWhiteSpace([string]$curUm)) {
+                        $eff.data | Add-Member -NotePropertyName updateMode -NotePropertyValue 'replace' -Force
+                    }
+                    if ('path' -notin @($eff.data.PSObject.Properties.Name)) {
+                        $eff.data | Add-Member -NotePropertyName path -NotePropertyValue '' -Force
+                    }
+                } elseif ($null -ne $eff -and [string]$eff.type -eq 'effectRequestInput') {
+                    if ($null -eq $eff.data -or -not ($eff.data -is [PSCustomObject])) {
+                        $eff | Add-Member -NotePropertyName data -NotePropertyValue ([PSCustomObject]@{}) -Force
+                    }
+                    $pNames = @($eff.data.PSObject.Properties.Name)
+                    $rawTid = if (('targetTrackedItemId' -in $pNames) -and $eff.data.targetTrackedItemId) { [string]$eff.data.targetTrackedItemId } elseif (('trackedItemID' -in $pNames) -and $eff.data.trackedItemID) { [string]$eff.data.trackedItemID } else { '' }
+                    $matchedTi = $null
+                    if ($rawTid -and $tiById.ContainsKey($rawTid)) { $matchedTi = $tiById[$rawTid] }
+                    elseif ($rawTid -and $tiByName.ContainsKey($rawTid)) { $matchedTi = $tiByName[$rawTid] }
+                    $resolvedTid = if ($null -ne $matchedTi) { [string]$matchedTi.id } else { $rawTid }
+                    if ($resolvedTid) {
+                        $eff.data | Add-Member -NotePropertyName targetTrackedItemId -NotePropertyValue $resolvedTid -Force
+                    }
+                    if ('trackedItemID' -in $pNames) { $eff.data.PSObject.Properties.Remove('trackedItemID') }
+                    $curIm = if ('inputMode' -in @($eff.data.PSObject.Properties.Name)) { $eff.data.inputMode } else { $null }
+                    if ($curIm -notin @('single','multi')) {
+                        $eff.data | Add-Member -NotePropertyName inputMode -NotePropertyValue 'single' -Force
+                    }
+                    $curReq = if ('requiresInput' -in @($eff.data.PSObject.Properties.Name)) { $eff.data.requiresInput } else { $null }
+                    if (-not ($curReq -is [bool])) {
+                        $eff.data | Add-Member -NotePropertyName requiresInput -NotePropertyValue $true -Force
+                    }
+                    if ('path' -notin @($eff.data.PSObject.Properties.Name)) {
+                        $eff.data | Add-Member -NotePropertyName path -NotePropertyValue '' -Force
+                    }
+                } elseif ($null -ne $eff -and [string]$eff.type -eq 'effectSetTrackedItemValue') {
+                    $rawTid = if ($eff.trackedItemID) { [string]$eff.trackedItemID } elseif ($eff.data -and $eff.data.trackedItemID) { [string]$eff.data.trackedItemID } else { '' }
+                    $matchedTi = $null
+                    if ($rawTid -and $tiById.ContainsKey($rawTid)) { $matchedTi = $tiById[$rawTid] }
+                    elseif ($rawTid -and $tiByName.ContainsKey($rawTid)) { $matchedTi = $tiByName[$rawTid] }
+                    if ($null -ne $matchedTi) {
+                        if ('trackedItemID' -in @($eff.PSObject.Properties.Name)) { $eff | Add-Member -NotePropertyName trackedItemID -NotePropertyValue ([string]$matchedTi.id) -Force }
+                        if (($eff.data -is [PSCustomObject]) -and ('trackedItemID' -in @($eff.data.PSObject.Properties.Name))) { $eff.data | Add-Member -NotePropertyName trackedItemID -NotePropertyValue ([string]$matchedTi.id) -Force }
                     }
                 }
             }

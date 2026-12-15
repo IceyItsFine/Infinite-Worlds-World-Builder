@@ -176,6 +176,9 @@ for ($idx = 0; $idx -lt $trackedItems.Count; $idx++) {
         $errors.Add("[TRACKER] Duplicate tracked item id '$tid' on '$name'.")
     } else {
         $tiById[$tid] = $ti
+        if ($tid -cnotmatch '^[A-Za-z0-9]{7,9}$') {
+            $errors.Add("[TRACKER-ID] Tracked item '$name' uses non-native id '$tid' (must be 7-9 alphanumeric chars like 'k5AXALFAw'). Infinite Worlds regenerates non-native tracker IDs on blank-world import without remapping triggers -- recompile via tools/build_iw_json to auto-generate IW-native 9-char IDs.")
+        }
     }
 
     if ([string]::IsNullOrEmpty($varName)) {
@@ -270,9 +273,26 @@ foreach ($ch in $characters) {
 $openingTexts = New-Object System.Collections.Generic.List[object]
 $openingTexts.Add([PSCustomObject]@{ Label = 'firstInput'; Text = [string]$data.firstInput })
 $openingTexts.Add([PSCustomObject]@{ Label = 'objective'; Text = [string]$data.objective })
+$rebindItems = New-Object System.Collections.Generic.List[object]
+
+function Collect-CondRebinds([string]$TrName, $CondList) {
+    foreach ($c in @($CondList)) {
+        if ($null -eq $c) { continue }
+        if ([string]$c.category -eq 'logic' -and $null -ne $c.data) {
+            Collect-CondRebinds $TrName $c.data
+            continue
+        }
+        if ([string]$c.type -eq 'triggerOnTrackedItem') {
+            $tidC = if ($c.trackedItemID) { [string]$c.trackedItemID } elseif ($c.data -and $c.data.trackedItemID) { [string]$c.data.trackedItemID } else { "" }
+            $tlabel = if ($tidC -and $tiById.ContainsKey($tidC)) { [string]$tiById[$tidC].name } elseif ($tidC) { $tidC } else { "<unknown>" }
+            $rebindItems.Add([PSCustomObject]@{ Trigger = $TrName; Kind = 'triggerOnTrackedItem'; Target = $tlabel })
+        }
+    }
+}
 
 foreach ($tr in $triggers) {
     $tname = if ($tr.name) { [string]$tr.name } else { [string]$tr.id }
+    Collect-CondRebinds $tname $tr.triggerConditions
     foreach ($cond in @($tr.triggerConditions)) {
         $ctype = [string]$cond.type
         if ($ctype -eq 'triggerOnCharacter') {
@@ -314,6 +334,15 @@ foreach ($tr in $triggers) {
             if ($tid -and -not $tiById.ContainsKey($tid)) {
                 $errors.Add("[ID-JOIN] Trigger '$tname' effectModifyTrackedItemDetails references missing trackedItemID '$tid'.")
             }
+            $tlabel = if ($tid -and $tiById.ContainsKey($tid)) { [string]$tiById[$tid].name } elseif ($tid) { $tid } else { "<unknown>" }
+            $rebindItems.Add([PSCustomObject]@{ Trigger = $tname; Kind = 'effectModifyTrackedItemDetails'; Target = $tlabel })
+        } elseif ($etype -eq 'effectSetTrackedItemValue') {
+            $tid = if ($eff.trackedItemID) { [string]$eff.trackedItemID } elseif ($eff.data -and $eff.data.trackedItemID) { [string]$eff.data.trackedItemID } else { "" }
+            if ($tid -and -not $tiById.ContainsKey($tid)) {
+                $errors.Add("[ID-JOIN] Trigger '$tname' effectSetTrackedItemValue references missing trackedItemID '$tid'.")
+            }
+            $tlabel = if ($tid -and $tiById.ContainsKey($tid)) { [string]$tiById[$tid].name } elseif ($tid) { $tid } else { "<unknown>" }
+            $rebindItems.Add([PSCustomObject]@{ Trigger = $tname; Kind = 'effectSetTrackedItemValue'; Target = $tlabel })
         } elseif ($etype -eq 'effectModifyInstructionBlock') {
             if (-not ($eff.data -is [PSCustomObject])) {
                 $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectModifyInstructionBlock data must be a JSON object.")
@@ -327,6 +356,83 @@ foreach ($tr in $triggers) {
                 if ('content' -notin @($eff.data.PSObject.Properties.Name)) {
                     $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectModifyInstructionBlock data is missing content.")
                 }
+            }
+        } elseif ($etype -eq 'effectPresentChoice') {
+            if (-not ($eff.data -is [PSCustomObject])) {
+                $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectPresentChoice data must be a JSON object.")
+            } else {
+                $presentKeys = @($eff.data.PSObject.Properties.Name)
+                $reqChKeys = @('message','choices','valueDelimiter','selectionMode','updateMode','targetTrackedItemId')
+                $missingCh = @($reqChKeys | Where-Object { $_ -notin $presentKeys })
+                if ($missingCh.Count -gt 0) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectPresentChoice data is missing required key(s): $($missingCh -join ', ') (IW editor Save rejects incomplete effectPresentChoice triggers).")
+                }
+                if ('delimiter' -in $presentKeys) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectPresentChoice data uses invalid key 'delimiter'; remove it and set valueDelimiter to an enum name like 'newline'.")
+                }
+                if (('trackedItemID' -in $presentKeys) -and ('targetTrackedItemId' -notin $presentKeys)) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectPresentChoice data uses 'trackedItemID'; IW expects camelCase 'targetTrackedItemId'.")
+                }
+                if ('valueDelimiter' -in $presentKeys) {
+                    $vd = $eff.data.valueDelimiter
+                    if (-not ($vd -is [string]) -or ($vd -notin @('newline','comma','semicolon','space','tab'))) {
+                        $errors.Add("[SCHEMA-VALUE] Trigger '$tname' effectPresentChoice valueDelimiter is '$vd'; expected an enum name such as 'newline' (not literal punctuation like ', ').")
+                    }
+                }
+                if ('selectionMode' -in $presentKeys) {
+                    $sm = $eff.data.selectionMode
+                    if ($sm -notin @('single','multi','multiple')) {
+                        $errors.Add("[SCHEMA-VALUE] Trigger '$tname' effectPresentChoice selectionMode is '$sm'; expected 'single' or 'multiple'.")
+                    } elseif ($sm -eq 'single') {
+                        if (($null -ne $eff.data.minSelections) -or ($null -ne $eff.data.maxSelections)) {
+                            $errors.Add("[SCHEMA-VALUE] Trigger '$tname' effectPresentChoice has selectionMode 'single' with non-null minSelections/maxSelections; set both to null.")
+                        }
+                    }
+                }
+                if (('updateMode' -in $presentKeys) -and ((-not ($eff.data.updateMode -is [string])) -or [string]::IsNullOrWhiteSpace([string]$eff.data.updateMode))) {
+                    $errors.Add("[SCHEMA-VALUE] Trigger '$tname' effectPresentChoice updateMode must be a non-empty string (e.g. 'replace').")
+                }
+                if (('choices' -in $presentKeys) -and ((-not ($eff.data.choices -is [string])) -or [string]::IsNullOrWhiteSpace([string]$eff.data.choices))) {
+                    $errors.Add("[SCHEMA-VALUE] Trigger '$tname' effectPresentChoice choices must be a non-empty string.")
+                }
+                if (('path' -in $presentKeys) -and (-not ($eff.data.path -is [string]))) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectPresentChoice path must be a string (e.g. '').")
+                }
+                $tid = if ($eff.data.targetTrackedItemId) { [string]$eff.data.targetTrackedItemId } else { "" }
+                if ($tid -and -not $tiById.ContainsKey($tid)) {
+                    $errors.Add("[ID-JOIN] Trigger '$tname' effectPresentChoice references missing targetTrackedItemId '$tid'.")
+                }
+                $tlabel = if ($tid -and $tiById.ContainsKey($tid)) { [string]$tiById[$tid].name } elseif ($tid) { $tid } else { "<unknown>" }
+                $rebindItems.Add([PSCustomObject]@{ Trigger = $tname; Kind = 'effectPresentChoice'; Target = $tlabel })
+            }
+        } elseif ($etype -eq 'effectRequestInput') {
+            if (-not ($eff.data -is [PSCustomObject])) {
+                $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectRequestInput data must be a JSON object.")
+            } else {
+                $presentKeys = @($eff.data.PSObject.Properties.Name)
+                $reqInpKeys = @('requestText','inputMode','requiresInput','targetTrackedItemId')
+                $missingInp = @($reqInpKeys | Where-Object { $_ -notin $presentKeys })
+                if ($missingInp.Count -gt 0) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectRequestInput data is missing required key(s): $($missingInp -join ', ').")
+                }
+                if (('trackedItemID' -in $presentKeys) -and ('targetTrackedItemId' -notin $presentKeys)) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectRequestInput data uses 'trackedItemID'; IW expects camelCase 'targetTrackedItemId'.")
+                }
+                if (('inputMode' -in $presentKeys) -and ($eff.data.inputMode -notin @('single','multi'))) {
+                    $errors.Add("[SCHEMA-VALUE] Trigger '$tname' effectRequestInput inputMode is '$($eff.data.inputMode)'; expected 'single' or 'multi'.")
+                }
+                if (('requiresInput' -in $presentKeys) -and (-not ($eff.data.requiresInput -is [bool]))) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectRequestInput requiresInput must be boolean (true/false).")
+                }
+                if (('path' -in $presentKeys) -and (-not ($eff.data.path -is [string]))) {
+                    $errors.Add("[SCHEMA-TYPE] Trigger '$tname' effectRequestInput path must be a string (e.g. '').")
+                }
+                $tid = if ($eff.data.targetTrackedItemId) { [string]$eff.data.targetTrackedItemId } else { "" }
+                if ($tid -and -not $tiById.ContainsKey($tid)) {
+                    $errors.Add("[ID-JOIN] Trigger '$tname' effectRequestInput references missing targetTrackedItemId '$tid'.")
+                }
+                $tlabel = if ($tid -and $tiById.ContainsKey($tid)) { [string]$tiById[$tid].name } elseif ($tid) { $tid } else { "<unknown>" }
+                $rebindItems.Add([PSCustomObject]@{ Trigger = $tname; Kind = 'effectRequestInput'; Target = $tlabel })
             }
         }
     }
@@ -448,6 +554,15 @@ if ($errors.Count -gt 0) {
 if ($warnings.Count -gt 0) {
     Write-Output "`n--- WARNINGS (Review Before Import) ---"
     foreach ($w in $warnings) { Write-Output "  [WARN] $w" }
+}
+$hasNonNativeTid = (@($errors | Where-Object { $_ -like '[TRACKER-ID]*' }).Count -gt 0)
+if ($rebindItems.Count -gt 0 -and $hasNonNativeTid) {
+    Write-Output "`n--- Post-Import Trigger Re-Bind Checklist (Only If Importing Without 9-Char Native IDs) ---"
+    Write-Output "  NOTE: Recompile with tools/build_iw_json (9-char base62 IDs) to avoid manual re-binding."
+    Write-Output "  If you import as-is, IW will regenerate tracker IDs and you must re-pick these dropdown(s) once:"
+    foreach ($rb in $rebindItems) {
+        Write-Output "  [ ] Trigger '$($rb.Trigger)' -> $($rb.Kind) -> Target: '$($rb.Target)'"
+    }
 }
 
 if ($errors.Count -gt 0) { exit 1 } else { exit 0 }
